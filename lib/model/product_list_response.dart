@@ -185,6 +185,32 @@ class ProductListData {
   num? minQuantity;
   String? stockDetails;
   String? manufacturingTime;
+
+  Media? get primaryMedia {
+    if (media == null || media!.isEmpty) return null;
+    for (final m in media!) {
+      if ((m.mediaType ?? '').toLowerCase() == 'image' && (m.isPrimary ?? false)) {
+        return m;
+      }
+    }
+    for (final m in media!) {
+      if ((m.mediaType ?? '').toLowerCase() == 'image') {
+        return m;
+      }
+    }
+    return media!.first;
+  }
+
+  String get displayThumbnailUrl {
+    final pm = primaryMedia;
+    return pm?.displayThumbnailUrl ?? '';
+  }
+
+  String get displayUrl {
+    final pm = primaryMedia;
+    return pm?.displayUrl ?? '';
+  }
+
   ProductListData copyWith({
     String? id,
     String? name,
@@ -380,6 +406,27 @@ class Media {
     map['is_primary'] = isPrimary;
     map['sort_order'] = sortOrder;
     return map;
+  }
+
+  String? get thumbnailUrlString {
+    if (thumbnailUrl is String && (thumbnailUrl as String).trim().isNotEmpty) {
+      return (thumbnailUrl as String).trim();
+    }
+    return null;
+  }
+
+  /// Prefers WebP [thumbnailUrl] if available, otherwise falls back to full-res [url].
+  String get displayThumbnailUrl {
+    final thumb = thumbnailUrlString;
+    if (thumb != null && thumb.isNotEmpty) return thumb;
+    return (url ?? '').trim();
+  }
+
+  /// Returns full-resolution [url] or fallback thumbnail if [url] is empty.
+  String get displayUrl {
+    final original = (url ?? '').trim();
+    if (original.isNotEmpty) return original;
+    return thumbnailUrlString ?? '';
   }
 }
 

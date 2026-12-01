@@ -75,7 +75,7 @@ class AllProductCubit extends Cubit<AllProductState> {
       ),
     );
 
-    _inflightFetch = _fetchProducts(isLoadMore: false).whenComplete(() => _inflightFetch = null);
+    _inflightFetch = _fetchProducts(isLoadMore: false, forceRefresh: true).whenComplete(() => _inflightFetch = null);
     await _inflightFetch;
   }
 
@@ -152,7 +152,7 @@ class AllProductCubit extends Cubit<AllProductState> {
         clearErrorMessage: true,
       ),
     );
-    _inflightFetch = _fetchProducts(isLoadMore: false).whenComplete(() => _inflightFetch = null);
+    _inflightFetch = _fetchProducts(isLoadMore: false, forceRefresh: true).whenComplete(() => _inflightFetch = null);
     await _inflightFetch;
   }
 

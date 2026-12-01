@@ -24,15 +24,12 @@ class DioHelper {
       store: cacheStore,
       policy: CachePolicy.refresh,
       priority: CachePriority.high,
-      hitCacheOnErrorCodes: [401, 404],
+      hitCacheOnErrorCodes: [404],
       maxStale: const Duration(seconds: 10),
       hitCacheOnNetworkFailure: true,
     );
 
-    final interceptors = <Interceptor>[
-      AppInterceptor(),
-      DioCacheInterceptor(options: customCacheOptions),
-    ];
+    final interceptors = <Interceptor>[AppInterceptor(), DioCacheInterceptor(options: customCacheOptions)];
     if (kDebugMode) {
       interceptors.insertAll(0, [
         LogInterceptor(requestBody: true, responseBody: true),
@@ -162,8 +159,7 @@ class DioHelper {
     if (isHeader) {
       headers = {
         ApiConfig.acceptLanguageKey: AppConfig.defaultLanguage,
-        ApiConfig.authorizationTokenKey:
-            'Bearer ${SharedPreferenceUtil.getString(kPrefDeviceToken)}',
+        ApiConfig.authorizationTokenKey: 'Bearer ${SharedPreferenceUtil.getString(kPrefDeviceToken)}',
         ApiConfig.contentTypeKey: ApiConfig.applicationJsonKey,
       };
     }

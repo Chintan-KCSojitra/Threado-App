@@ -140,8 +140,8 @@ class AppCacheManager {
   static CacheManager instance = CacheManager(
     Config(
       key,
-      stalePeriod: const Duration(days: 30),
-      maxNrOfCacheObjects: 1000,
+      stalePeriod: const Duration(days: 365),
+      maxNrOfCacheObjects: 15000,
       repo: SafeJsonCacheInfoRepository(databaseName: key),
       fileService: HttpFileService(),
     ),

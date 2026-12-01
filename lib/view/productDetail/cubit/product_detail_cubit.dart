@@ -9,8 +9,7 @@ import 'package:thredo/utils/helper.dart';
 import 'package:thredo/view/productDetail/cubit/product_detail_state.dart';
 
 class ProductDetailCubit extends Cubit<ProductDetailState> {
-  ProductDetailCubit(ProductListData product)
-    : super(ProductDetailStateData(product: product)) {
+  ProductDetailCubit(ProductListData product) : super(ProductDetailStateData(product: product)) {
     _initialize(product);
   }
 
@@ -28,9 +27,8 @@ class ProductDetailCubit extends Cubit<ProductDetailState> {
       items.add(
         ProductMediaItem(
           url: url,
-          type: _isVideoMedia(media)
-              ? ProductMediaType.video
-              : ProductMediaType.image,
+          thumbnailUrl: media.thumbnailUrlString,
+          type: _isVideoMedia(media) ? ProductMediaType.video : ProductMediaType.image,
         ),
       );
     }
@@ -48,14 +46,7 @@ class ProductDetailCubit extends Cubit<ProductDetailState> {
   }
 
   void onPageChanged(int index) {
-    emit(
-      dataState.copyWith(
-        currentPage: index,
-        currentIndex: index,
-        videoHasError: false,
-        videoLoading: false,
-      ),
-    );
+    emit(dataState.copyWith(currentPage: index, currentIndex: index, videoHasError: false, videoLoading: false));
   }
 
   void setVideoLoading(bool value) {
@@ -68,11 +59,7 @@ class ProductDetailCubit extends Cubit<ProductDetailState> {
 
   Future<void> addToWishlistApi(String productId) async {
     final requestParam = {'product_id': productId};
-    final response = await DioHelper.postData(
-      url: ApiConfig.addToWishListEP,
-      data: requestParam,
-      isHeader: true,
-    );
+    final response = await DioHelper.postData(url: ApiConfig.addToWishListEP, data: requestParam, isHeader: true);
     if (response.statusCode == 200 || response.statusCode == 201) {
       return;
     }
@@ -109,11 +96,7 @@ class ProductDetailCubit extends Cubit<ProductDetailState> {
       'platform': Platform.isIOS ? 'ios' : 'android',
     };
     try {
-      await DioHelper.postData(
-        url: ApiConfig.logEventEP,
-        data: requestParam,
-        isHeader: true,
-      );
+      await DioHelper.postData(url: ApiConfig.logEventEP, data: requestParam, isHeader: true);
     } catch (_) {
       // Ignore analytics errors
     }
@@ -126,11 +109,7 @@ class ProductDetailCubit extends Cubit<ProductDetailState> {
       'platform': Platform.isIOS ? 'ios' : 'android',
     };
     try {
-      await DioHelper.postData(
-        url: ApiConfig.logEventEP,
-        data: requestParam,
-        isHeader: true,
-      );
+      await DioHelper.postData(url: ApiConfig.logEventEP, data: requestParam, isHeader: true);
     } catch (_) {
       // Ignore analytics errors
     }

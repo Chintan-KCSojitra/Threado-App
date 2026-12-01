@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:thredo/model/color_list_response.dart';
 import 'package:thredo/model/company_list_response.dart';
@@ -6,6 +7,8 @@ import 'package:thredo/model/materials_list_response.dart';
 import 'package:thredo/res/color.dart';
 import 'package:thredo/res/image.dart';
 import 'package:thredo/res/style.dart';
+import 'package:thredo/view/home/cubit/home_cubit.dart';
+import 'package:thredo/view/home/cubit/home_state.dart';
 import 'package:thredo/widget/app_cached_image.dart';
 import 'package:thredo/widget/app_loader.dart';
 import 'package:thredo/widget/common_button.dart';
@@ -67,6 +70,11 @@ void showProductFilterBottomSheet(
   required ValueChanged<String?> onToggleColor,
   required ValueChanged<String?> onToggleMaterial,
 }) {
+  HomeCubit? homeCubit;
+  try {
+    homeCubit = context.read<HomeCubit>();
+  } catch (_) {}
+
   showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -77,15 +85,21 @@ void showProductFilterBottomSheet(
     ),
     backgroundColor: colorWhite,
     barrierColor: colorBlack.withValues(alpha: 0.45),
-    builder: (_) => ProductFilterBottomSheet(
-      filterState: filterState,
-      onRetry: onRetry,
-      onReset: onReset,
-      onApply: onApply,
-      onToggleCompany: onToggleCompany,
-      onToggleColor: onToggleColor,
-      onToggleMaterial: onToggleMaterial,
-    ),
+    builder: (sheetContext) {
+      final widgetContent = ProductFilterBottomSheet(
+        filterState: filterState,
+        onRetry: onRetry,
+        onReset: onReset,
+        onApply: onApply,
+        onToggleCompany: onToggleCompany,
+        onToggleColor: onToggleColor,
+        onToggleMaterial: onToggleMaterial,
+      );
+      if (homeCubit != null) {
+        return BlocProvider.value(value: homeCubit, child: widgetContent);
+      }
+      return widgetContent;
+    },
   );
 }
 
@@ -132,7 +146,24 @@ class _ProductFilterBottomSheetState extends State<ProductFilterBottomSheet>
 
   @override
   Widget build(BuildContext context) {
-    final state = widget.filterState;
+    HomeCubit? homeCubit;
+    try {
+      homeCubit = context.read<HomeCubit>();
+    } catch (_) {}
+
+    if (homeCubit != null) {
+      return BlocBuilder<HomeCubit, HomeState>(
+        builder: (context, homeState) {
+          final state = homeState is HomeStateData ? homeState.filterSheetState : widget.filterState;
+          return _buildSheetContent(context, state);
+        },
+      );
+    }
+
+    return _buildSheetContent(context, widget.filterState);
+  }
+
+  Widget _buildSheetContent(BuildContext context, ProductFilterSheetState state) {
     final sheetHeight = MediaQuery.sizeOf(context).height * 0.72;
 
     if (state.isFiltersLoading && !state.filtersLoaded) {

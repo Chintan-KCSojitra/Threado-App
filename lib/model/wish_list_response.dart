@@ -1,29 +1,24 @@
 class WishListResponse {
-  WishListResponse({
-      this.success, 
-      this.message, 
-      this.data,});
+  WishListResponse({this.success, this.message, this.data});
 
   WishListResponse.fromJson(dynamic json) {
-    success = json['success'];
-    message = json['message'];
-    if (json['data'] != null) {
+    if (json is! Map) return;
+    success = json['success'] as bool?;
+    message = json['message']?.toString();
+    if (json['data'] is List) {
       data = [];
-      json['data'].forEach((v) {
-        data?.add(WishListData.fromJson(v));
-      });
+      for (final v in (json['data'] as List)) {
+        if (v != null) {
+          data?.add(WishListData.fromJson(v));
+        }
+      }
     }
   }
   bool? success;
   String? message;
   List<WishListData>? data;
-WishListResponse copyWith({  bool? success,
-  String? message,
-  List<WishListData>? data,
-}) => WishListResponse(  success: success ?? this.success,
-  message: message ?? this.message,
-  data: data ?? this.data,
-);
+  WishListResponse copyWith({bool? success, String? message, List<WishListData>? data}) =>
+      WishListResponse(success: success ?? this.success, message: message ?? this.message, data: data ?? this.data);
   Map<String, dynamic> toJson() {
     final map = <String, dynamic>{};
     map['success'] = success;
@@ -33,16 +28,10 @@ WishListResponse copyWith({  bool? success,
     }
     return map;
   }
-
 }
 
 class WishListData {
-  WishListData({
-      this.id, 
-      this.userId, 
-      this.productId, 
-      this.createdAt, 
-      this.product,});
+  WishListData({this.id, this.userId, this.productId, this.createdAt, this.product});
 
   WishListData.fromJson(dynamic json) {
     id = json['id'];
@@ -56,17 +45,14 @@ class WishListData {
   String? productId;
   String? createdAt;
   Product? product;
-WishListData copyWith({  String? id,
-  String? userId,
-  String? productId,
-  String? createdAt,
-  Product? product,
-}) => WishListData(  id: id ?? this.id,
-  userId: userId ?? this.userId,
-  productId: productId ?? this.productId,
-  createdAt: createdAt ?? this.createdAt,
-  product: product ?? this.product,
-);
+  WishListData copyWith({String? id, String? userId, String? productId, String? createdAt, Product? product}) =>
+      WishListData(
+        id: id ?? this.id,
+        userId: userId ?? this.userId,
+        productId: productId ?? this.productId,
+        createdAt: createdAt ?? this.createdAt,
+        product: product ?? this.product,
+      );
   Map<String, dynamic> toJson() {
     final map = <String, dynamic>{};
     map['id'] = id;
@@ -78,32 +64,32 @@ WishListData copyWith({  String? id,
     }
     return map;
   }
-
 }
 
 class Product {
   Product({
-      this.id, 
-      this.name, 
-      this.description, 
-      this.price, 
-      this.stock, 
-      this.isActive, 
-      this.companyId, 
-      this.createdAt, 
-      this.media, 
-      this.colors, 
-      this.materials, 
-      this.denier, 
-      this.meter, 
-      this.packing, 
-      this.pis, 
-      this.grossWeight, 
-      this.netWeight, 
-      this.tubeSize, 
-      this.minQuantity, 
-      this.stockDetails, 
-      this.manufacturingTime,});
+    this.id,
+    this.name,
+    this.description,
+    this.price,
+    this.stock,
+    this.isActive,
+    this.companyId,
+    this.createdAt,
+    this.media,
+    this.colors,
+    this.materials,
+    this.denier,
+    this.meter,
+    this.packing,
+    this.pis,
+    this.grossWeight,
+    this.netWeight,
+    this.tubeSize,
+    this.minQuantity,
+    this.stockDetails,
+    this.manufacturingTime,
+  });
 
   Product.fromJson(dynamic json) {
     id = json['id'];
@@ -164,49 +150,77 @@ class Product {
   num? minQuantity;
   String? stockDetails;
   String? manufacturingTime;
-Product copyWith({  String? id,
-  String? name,
-  String? description,
-  num? price,
-  num? stock,
-  bool? isActive,
-  String? companyId,
-  String? createdAt,
-  List<Media>? media,
-  List<Colors>? colors,
-  List<Materials>? materials,
-  String? denier,
-  num? meter,
-  String? packing,
-  String? pis,
-  num? grossWeight,
-  num? netWeight,
-  String? tubeSize,
-  num? minQuantity,
-  String? stockDetails,
-  String? manufacturingTime,
-}) => Product(  id: id ?? this.id,
-  name: name ?? this.name,
-  description: description ?? this.description,
-  price: price ?? this.price,
-  stock: stock ?? this.stock,
-  isActive: isActive ?? this.isActive,
-  companyId: companyId ?? this.companyId,
-  createdAt: createdAt ?? this.createdAt,
-  media: media ?? this.media,
-  colors: colors ?? this.colors,
-  materials: materials ?? this.materials,
-  denier: denier ?? this.denier,
-  meter: meter ?? this.meter,
-  packing: packing ?? this.packing,
-  pis: pis ?? this.pis,
-  grossWeight: grossWeight ?? this.grossWeight,
-  netWeight: netWeight ?? this.netWeight,
-  tubeSize: tubeSize ?? this.tubeSize,
-  minQuantity: minQuantity ?? this.minQuantity,
-  stockDetails: stockDetails ?? this.stockDetails,
-  manufacturingTime: manufacturingTime ?? this.manufacturingTime,
-);
+
+  Media? get primaryMedia {
+    if (media == null || media!.isEmpty) return null;
+    for (final m in media!) {
+      if ((m.mediaType ?? '').toLowerCase() == 'image' && (m.isPrimary ?? false)) {
+        return m;
+      }
+    }
+    for (final m in media!) {
+      if ((m.mediaType ?? '').toLowerCase() == 'image') {
+        return m;
+      }
+    }
+    return media!.first;
+  }
+
+  String get displayThumbnailUrl {
+    final pm = primaryMedia;
+    return pm?.displayThumbnailUrl ?? '';
+  }
+
+  String get displayUrl {
+    final pm = primaryMedia;
+    return pm?.displayUrl ?? '';
+  }
+
+  Product copyWith({
+    String? id,
+    String? name,
+    String? description,
+    num? price,
+    num? stock,
+    bool? isActive,
+    String? companyId,
+    String? createdAt,
+    List<Media>? media,
+    List<Colors>? colors,
+    List<Materials>? materials,
+    String? denier,
+    num? meter,
+    String? packing,
+    String? pis,
+    num? grossWeight,
+    num? netWeight,
+    String? tubeSize,
+    num? minQuantity,
+    String? stockDetails,
+    String? manufacturingTime,
+  }) => Product(
+    id: id ?? this.id,
+    name: name ?? this.name,
+    description: description ?? this.description,
+    price: price ?? this.price,
+    stock: stock ?? this.stock,
+    isActive: isActive ?? this.isActive,
+    companyId: companyId ?? this.companyId,
+    createdAt: createdAt ?? this.createdAt,
+    media: media ?? this.media,
+    colors: colors ?? this.colors,
+    materials: materials ?? this.materials,
+    denier: denier ?? this.denier,
+    meter: meter ?? this.meter,
+    packing: packing ?? this.packing,
+    pis: pis ?? this.pis,
+    grossWeight: grossWeight ?? this.grossWeight,
+    netWeight: netWeight ?? this.netWeight,
+    tubeSize: tubeSize ?? this.tubeSize,
+    minQuantity: minQuantity ?? this.minQuantity,
+    stockDetails: stockDetails ?? this.stockDetails,
+    manufacturingTime: manufacturingTime ?? this.manufacturingTime,
+  );
   Map<String, dynamic> toJson() {
     final map = <String, dynamic>{};
     map['id'] = id;
@@ -238,15 +252,10 @@ Product copyWith({  String? id,
     map['manufacturing_time'] = manufacturingTime;
     return map;
   }
-
 }
 
 class Materials {
-  Materials({
-      this.id, 
-      this.name, 
-      this.description, 
-      this.isActive,});
+  Materials({this.id, this.name, this.description, this.isActive});
 
   Materials.fromJson(dynamic json) {
     id = json['id'];
@@ -258,15 +267,12 @@ class Materials {
   String? name;
   String? description;
   bool? isActive;
-Materials copyWith({  String? id,
-  String? name,
-  String? description,
-  bool? isActive,
-}) => Materials(  id: id ?? this.id,
-  name: name ?? this.name,
-  description: description ?? this.description,
-  isActive: isActive ?? this.isActive,
-);
+  Materials copyWith({String? id, String? name, String? description, bool? isActive}) => Materials(
+    id: id ?? this.id,
+    name: name ?? this.name,
+    description: description ?? this.description,
+    isActive: isActive ?? this.isActive,
+  );
   Map<String, dynamic> toJson() {
     final map = <String, dynamic>{};
     map['id'] = id;
@@ -275,15 +281,10 @@ Materials copyWith({  String? id,
     map['is_active'] = isActive;
     return map;
   }
-
 }
 
 class Colors {
-  Colors({
-      this.id, 
-      this.name, 
-      this.hexCode, 
-      this.isActive,});
+  Colors({this.id, this.name, this.hexCode, this.isActive});
 
   Colors.fromJson(dynamic json) {
     id = json['id'];
@@ -295,15 +296,12 @@ class Colors {
   String? name;
   String? hexCode;
   bool? isActive;
-Colors copyWith({  String? id,
-  String? name,
-  String? hexCode,
-  bool? isActive,
-}) => Colors(  id: id ?? this.id,
-  name: name ?? this.name,
-  hexCode: hexCode ?? this.hexCode,
-  isActive: isActive ?? this.isActive,
-);
+  Colors copyWith({String? id, String? name, String? hexCode, bool? isActive}) => Colors(
+    id: id ?? this.id,
+    name: name ?? this.name,
+    hexCode: hexCode ?? this.hexCode,
+    isActive: isActive ?? this.isActive,
+  );
   Map<String, dynamic> toJson() {
     final map = <String, dynamic>{};
     map['id'] = id;
@@ -312,18 +310,10 @@ Colors copyWith({  String? id,
     map['is_active'] = isActive;
     return map;
   }
-
 }
 
 class Media {
-  Media({
-      this.id, 
-      this.mediaType, 
-      this.url, 
-      this.thumbnailUrl, 
-      this.title, 
-      this.isPrimary, 
-      this.sortOrder,});
+  Media({this.id, this.mediaType, this.url, this.thumbnailUrl, this.title, this.isPrimary, this.sortOrder});
 
   Media.fromJson(dynamic json) {
     id = json['id'];
@@ -341,21 +331,23 @@ class Media {
   dynamic title;
   bool? isPrimary;
   num? sortOrder;
-Media copyWith({  String? id,
-  String? mediaType,
-  String? url,
-  dynamic thumbnailUrl,
-  dynamic title,
-  bool? isPrimary,
-  num? sortOrder,
-}) => Media(  id: id ?? this.id,
-  mediaType: mediaType ?? this.mediaType,
-  url: url ?? this.url,
-  thumbnailUrl: thumbnailUrl ?? this.thumbnailUrl,
-  title: title ?? this.title,
-  isPrimary: isPrimary ?? this.isPrimary,
-  sortOrder: sortOrder ?? this.sortOrder,
-);
+  Media copyWith({
+    String? id,
+    String? mediaType,
+    String? url,
+    dynamic thumbnailUrl,
+    dynamic title,
+    bool? isPrimary,
+    num? sortOrder,
+  }) => Media(
+    id: id ?? this.id,
+    mediaType: mediaType ?? this.mediaType,
+    url: url ?? this.url,
+    thumbnailUrl: thumbnailUrl ?? this.thumbnailUrl,
+    title: title ?? this.title,
+    isPrimary: isPrimary ?? this.isPrimary,
+    sortOrder: sortOrder ?? this.sortOrder,
+  );
   Map<String, dynamic> toJson() {
     final map = <String, dynamic>{};
     map['id'] = id;
@@ -368,4 +360,24 @@ Media copyWith({  String? id,
     return map;
   }
 
+  String? get thumbnailUrlString {
+    if (thumbnailUrl is String && (thumbnailUrl as String).trim().isNotEmpty) {
+      return (thumbnailUrl as String).trim();
+    }
+    return null;
+  }
+
+  /// Prefers WebP [thumbnailUrl] if available, otherwise falls back to full-res [url].
+  String get displayThumbnailUrl {
+    final thumb = thumbnailUrlString;
+    if (thumb != null && thumb.isNotEmpty) return thumb;
+    return (url ?? '').trim();
+  }
+
+  /// Returns full-resolution [url] or fallback thumbnail if [url] is empty.
+  String get displayUrl {
+    final original = (url ?? '').trim();
+    if (original.isNotEmpty) return original;
+    return thumbnailUrlString ?? '';
+  }
 }

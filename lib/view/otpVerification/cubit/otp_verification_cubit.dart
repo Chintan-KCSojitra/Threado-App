@@ -38,14 +38,17 @@ class OtpVerificationCubit extends Cubit<OtpVerificationState> {
     if (!_stateData.canResend) return;
     emit(_stateData.copyWith(isResending: true));
     try {
-      final response = await DioHelper.postData(url: ApiConfig.sendOtpEP, data: {'phone': phoneNumber});
-      if (response.statusCode == 200) {
-        showMessage(message: 'OTP sent successfully', type: 'success');
+      final response = await DioHelper.postData(url: ApiConfig.resendOtpEP, data: {'phone': phoneNumber});
+      if (response.statusCode == 200 || response.statusCode == 201) {
+        final message = response.data is Map<String, dynamic>
+            ? (response.data['message']?.toString() ?? response.data['data']?.toString() ?? 'OTP sent successfully')
+            : 'OTP sent successfully';
+        showMessage(message: message, type: 'success');
         emit(_stateData.copyWith(isResending: false));
         _startResendTimer();
       } else {
         final message = response.data is Map<String, dynamic>
-            ? (response.data['message']?.toString() ?? 'Failed to resend OTP')
+            ? (response.data['detail']?.toString() ?? response.data['message']?.toString() ?? 'Failed to resend OTP')
             : 'Failed to resend OTP';
         showMessage(message: message);
         emit(_stateData.copyWith(isResending: false));
@@ -58,8 +61,8 @@ class OtpVerificationCubit extends Cubit<OtpVerificationState> {
 
   Future<bool> verifyOtp() async {
     final otp = otpController.text.trim();
-    if (otp.length < 4) {
-      showMessage(message: 'Please enter valid OTP');
+    if (otp.length < 6) {
+      showMessage(message: 'Please enter valid 6-digit OTP');
       return false;
     }
 
@@ -67,13 +70,13 @@ class OtpVerificationCubit extends Cubit<OtpVerificationState> {
     try {
       final response = await DioHelper.postData(url: ApiConfig.verifyOtpEP, data: {'phone': phoneNumber, 'otp': otp});
 
-      if (response.statusCode == 200) {
+      if (response.statusCode == 200 || response.statusCode == 201) {
         final loginResponse = LoginResponse.fromJson(response.data);
         if (loginResponse.success == true && loginResponse.data != null) {
           await SharedPreferenceUtil.saveUserData(userData: loginResponse.data);
           await SharedPreferenceUtil.putValue(kPrefIsLogin, true);
           await SharedPreferenceUtil.putValue(kPrefDeviceToken, loginResponse.data?.accessToken ?? '');
-          showMessage(message: loginResponse.message ?? 'OTP verified', type: 'success');
+          showMessage(message: loginResponse.message ?? 'Logged in successfully.', type: 'success');
           emit(_stateData.copyWith(isVerifying: false));
           return true;
         }
@@ -85,7 +88,7 @@ class OtpVerificationCubit extends Cubit<OtpVerificationState> {
       }
 
       final message = response.data is Map<String, dynamic>
-          ? (response.data['message']?.toString() ?? 'OTP verification failed')
+          ? (response.data['detail']?.toString() ?? response.data['message']?.toString() ?? 'OTP verification failed')
           : 'OTP verification failed';
       showMessage(message: message);
       emit(_stateData.copyWith(isVerifying: false));

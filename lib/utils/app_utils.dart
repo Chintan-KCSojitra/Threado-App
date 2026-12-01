@@ -1,6 +1,4 @@
-import 'dart:io';
-
-import 'package:device_info_plus/device_info_plus.dart';
+// import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:intl/intl.dart';
@@ -23,17 +21,17 @@ class AppUtils {
     r'^(([^<>()[\]\\.,;:\s@"]+(\.[^<>()[\]\\.,;:\s@"]+)*)|(".+"))@((\[[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\])|(([a-zA-Z\-0-9]+\.)+[a-zA-Z]{2,}))$',
   );
 
-  static Future<String?> getDeviceId() async {
-    DeviceInfoPlugin deviceInfo = DeviceInfoPlugin();
-    if (Platform.isIOS) {
-      IosDeviceInfo iosDeviceInfo = await deviceInfo.iosInfo;
-      SharedPreferenceUtil.putValue(deviceIdKey, iosDeviceInfo.identifierForVendor);
-      return iosDeviceInfo.identifierForVendor;
-    } else {
-      AndroidDeviceInfo androidId = await deviceInfo.androidInfo;
-      return androidId.id;
-    }
-  }
+  // static Future<String?> getDeviceId() async {
+  //   DeviceInfoPlugin deviceInfo = DeviceInfoPlugin();
+  //   if (Platform.isIOS) {
+  //     IosDeviceInfo iosDeviceInfo = await deviceInfo.iosInfo;
+  //     SharedPreferenceUtil.putValue(deviceIdKey, iosDeviceInfo.identifierForVendor);
+  //     return iosDeviceInfo.identifierForVendor;
+  //   } else {
+  //     AndroidDeviceInfo androidId = await deviceInfo.androidInfo;
+  //     return androidId.id;
+  //   }
+  // }
 
   static String formatToAmPm({required String utcTime}) {
     DateTime dateTime = DateFormat("yyyy-MM-dd HH:mm:ss").parseUtc(utcTime).toLocal();
@@ -44,6 +42,7 @@ class AppUtils {
 
   void handleUnauthenticatedSession({String? message}) {
     if (_isShowingSessionExpiredDialog) return;
+    if (!SharedPreferenceUtil.getBool(kPrefIsLogin)) return;
 
     final context = rootNavigatorKey.currentContext;
     if (context == null) {

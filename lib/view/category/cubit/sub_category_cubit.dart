@@ -142,7 +142,7 @@ class SubCategoryCubit extends Cubit<SubCategoryState> {
         clearErrorMessage: true,
       ),
     );
-    await _fetchProducts(isLoadMore: false);
+    await _fetchProducts(isLoadMore: false, forceRefresh: true);
   }
 
   Future<void> refreshProducts() async {
@@ -158,7 +158,7 @@ class SubCategoryCubit extends Cubit<SubCategoryState> {
         clearErrorMessage: true,
       ),
     );
-    await Future.wait([fetchFilters(force: true), _fetchProducts(isLoadMore: false)]);
+    await Future.wait([fetchFilters(force: true), _fetchProducts(isLoadMore: false, forceRefresh: true)]);
   }
 
   Future<void> loadMoreProducts() async {
@@ -195,7 +195,7 @@ class SubCategoryCubit extends Cubit<SubCategoryState> {
     return params;
   }
 
-  Future<void> _fetchProducts({required bool isLoadMore}) async {
+  Future<void> _fetchProducts({required bool isLoadMore, bool forceRefresh = false}) async {
     final requestId = _productsRequestId;
     _isRequestInProgress = true;
     try {
@@ -203,6 +203,7 @@ class SubCategoryCubit extends Cubit<SubCategoryState> {
         url: ApiConfig.productListEP,
         query: _productQueryParams(),
         isHeader: true,
+        forceRefresh: forceRefresh,
       );
 
       if (isClosed || requestId != _productsRequestId) return;

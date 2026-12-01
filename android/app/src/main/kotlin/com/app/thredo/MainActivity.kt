@@ -42,13 +42,13 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         EventChannel(
             flutterEngine.dartExecutor.binaryMessenger,
-            CHANNEL
+            CHANNEL,
         ).setStreamHandler(streamHandler)
     }
 
     private fun emitScreenshot(source: String) {
         val now = System.currentTimeMillis()
-        if (now - lastEmitMs < DEBOUNCE_MS) return
+        if ((now - lastEmitMs) < DEBOUNCE_MS) return
         lastEmitMs = now
         mainHandler.post {
             try {

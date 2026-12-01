@@ -112,7 +112,7 @@ class HomeCubit extends Cubit<HomeState> {
       ),
     );
 
-    _inflightFetch = _fetchProducts(isLoadMore: false).whenComplete(() => _inflightFetch = null);
+    _inflightFetch = _fetchProducts(isLoadMore: false, forceRefresh: true).whenComplete(() => _inflightFetch = null);
     await _inflightFetch;
   }
 
@@ -207,15 +207,13 @@ class HomeCubit extends Cubit<HomeState> {
     emit(
       _dataState.copyWith(
         products: const [],
-        categories: const [],
         isInitialLoading: true,
-        isCategoriesLoading: true,
         isLoadingMore: false,
         hasMore: true,
         clearErrorMessage: true,
       ),
     );
-    _inflightFetch = _fetchProducts(isLoadMore: false).whenComplete(() => _inflightFetch = null);
+    _inflightFetch = _fetchProducts(isLoadMore: false, forceRefresh: true).whenComplete(() => _inflightFetch = null);
     await _inflightFetch;
   }
 

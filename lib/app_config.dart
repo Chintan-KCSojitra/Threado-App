@@ -23,9 +23,9 @@ class ApiConfig {
   static const String bannerEP = 'user/banners';
 
   //Auth
-  static const String loginEP = 'auth/login';
-  static const String sendOtpEP = 'auth/send-otp';
-  static const String verifyOtpEP = 'auth/verify-otp';
+  static const String sendOtpEP = 'user/auth/otp/request';
+  static const String resendOtpEP = 'user/auth/otp/resend';
+  static const String verifyOtpEP = 'user/auth/otp/verify';
 
   //company
   static const String companyListEP = 'user/companies';

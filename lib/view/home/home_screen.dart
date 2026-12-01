@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -23,11 +21,11 @@ import 'package:thredo/view/notification/notification_screen.dart';
 import 'package:thredo/view/productDetail/product_reel_screen.dart';
 import 'package:thredo/view/wishlist/wish_list_screen.dart';
 import 'package:thredo/widget/app_cached_image.dart';
-import 'package:thredo/widget/product_filter_bottom_sheet.dart';
 import 'package:thredo/widget/text_widget.dart';
 
 class HomeScreen extends StatefulWidget {
   final ValueChanged<int>? onTabChanged;
+
   const HomeScreen({super.key, this.onTabChanged});
 
   @override
@@ -60,6 +58,7 @@ class _HomeScreenWrapperState extends State<HomeScreen> {
 
 class _HomeView extends StatefulWidget {
   final ValueChanged<int>? onTabChanged;
+
   const _HomeView({this.onTabChanged});
 
   @override
@@ -68,16 +67,10 @@ class _HomeView extends StatefulWidget {
 
 class _HomeScreenState extends BaseStatefulWidgetState<_HomeView> {
   final PageController _bannerController = PageController(viewportFraction: 0.88, keepPage: true);
-  final TextEditingController _searchController = TextEditingController();
-  final FocusNode _searchFocusNode = FocusNode();
-  Timer? _debounceTimer;
 
   @override
   void dispose() {
     _bannerController.dispose();
-    _searchController.dispose();
-    _searchFocusNode.dispose();
-    _debounceTimer?.cancel();
     super.dispose();
   }
 
@@ -85,35 +78,6 @@ class _HomeScreenState extends BaseStatefulWidgetState<_HomeView> {
     if (widget.onTabChanged != null) {
       widget.onTabChanged!(tabIndex);
     }
-  }
-
-  void _onSearchChanged(String query) {
-    _debounceTimer?.cancel();
-    _debounceTimer = Timer(const Duration(milliseconds: 400), () {
-      if (mounted) {
-        context.read<HomeCubit>().searchProducts(query);
-      }
-    });
-  }
-
-  void _openFilterBottomSheet(HomeStateData state) {
-    final cubit = context.read<HomeCubit>();
-    showProductFilterBottomSheet(
-      context,
-      filterState: state.filterSheetState,
-      onRetry: () => cubit.fetchFilters(force: true),
-      onReset: () {
-        cubit.resetFilterSelections();
-        Navigator.pop(context);
-      },
-      onApply: () {
-        cubit.applyFilters();
-        Navigator.pop(context);
-      },
-      onToggleCompany: (id) => cubit.toggleCompanyFilter(id),
-      onToggleColor: (id) => cubit.toggleColorFilter(id),
-      onToggleMaterial: (id) => cubit.toggleMaterialFilter(id),
-    );
   }
 
   @override
@@ -209,53 +173,39 @@ class _HomeScreenState extends BaseStatefulWidgetState<_HomeView> {
               return Row(
                 children: [
                   Expanded(
-                    child: Container(
-                      height: 42.h,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFF5F3EF),
-                        borderRadius: BorderRadius.circular(12.r),
-                        border: Border.all(color: const Color(0xFFECEAE6)),
-                      ),
-                      padding: EdgeInsets.symmetric(horizontal: 12.w),
-                      child: Row(
-                        children: [
-                          SvgPicture.asset(
-                            SVGImages.icSearch,
-                            width: 18.w,
-                            height: 18.w,
-                            colorFilter: const ColorFilter.mode(color79747E, BlendMode.srcIn),
-                          ),
-                          SizedBox(width: 8.w),
-                          Expanded(
-                            child: TextField(
-                              controller: _searchController,
-                              focusNode: _searchFocusNode,
-                              onChanged: _onSearchChanged,
-                              style: BaseTextStyle.text400.copyWith(fontSize: 13.sp, color: color09064A),
-                              decoration: InputDecoration(
-                                hintText: 'Search threads, yarns, shade numbers...',
-                                hintStyle: BaseTextStyle.text400.copyWith(fontSize: 13.sp, color: color79747E),
-                                border: InputBorder.none,
-                                isDense: true,
-                                contentPadding: EdgeInsets.zero,
+                    child: GestureDetector(
+                      onTap: () => navigate(enterPage: const AllProductScreen(autoFocusSearch: true)),
+                      child: Container(
+                        height: 42.h,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF5F3EF),
+                          borderRadius: BorderRadius.circular(12.r),
+                          border: Border.all(color: const Color(0xFFECEAE6)),
+                        ),
+                        padding: EdgeInsets.symmetric(horizontal: 12.w),
+                        child: Row(
+                          children: [
+                            SvgPicture.asset(
+                              SVGImages.icSearch,
+                              width: 18.w,
+                              height: 18.w,
+                              colorFilter: const ColorFilter.mode(color79747E, BlendMode.srcIn),
+                            ),
+                            SizedBox(width: 8.w),
+                            Expanded(
+                              child: TextWidget(
+                                text: 'Search threads, yarns, shade numbers...',
+                                textStyle: BaseTextStyle.text400.copyWith(fontSize: 13.sp, color: color79747E),
                               ),
                             ),
-                          ),
-                          if (_searchController.text.isNotEmpty)
-                            GestureDetector(
-                              onTap: () {
-                                _searchController.clear();
-                                context.read<HomeCubit>().searchProducts('');
-                              },
-                              child: Icon(Icons.close_rounded, size: 18.sp, color: color79747E),
-                            ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),
                   SizedBox(width: 8.w),
                   GestureDetector(
-                    onTap: () => _openFilterBottomSheet(homeState),
+                    onTap: () => navigate(enterPage: const AllProductScreen(autoOpenFilter: true)),
                     child: Container(
                       width: 42.h,
                       height: 42.h,
@@ -750,11 +700,7 @@ class _HomeScreenState extends BaseStatefulWidgetState<_HomeView> {
     List<ProductListData> allProducts,
     Set<String> wishlistedIds,
   ) {
-    final imageMedia = product.media?.firstWhere(
-      (m) => (m.mediaType ?? '').toLowerCase() == 'image' && (m.url ?? '').isNotEmpty,
-      orElse: () => Media(url: null),
-    );
-    final url = imageMedia?.url ?? (product.media?.isNotEmpty == true ? product.media!.first.url : null);
+    final url = product.displayThumbnailUrl;
     final title = product.name ?? 'Thread Product';
     final companyName = product.company?.name ?? '';
     final productId = product.id ?? '';
@@ -781,7 +727,7 @@ class _HomeScreenState extends BaseStatefulWidgetState<_HomeView> {
               child: Stack(
                 children: [
                   Positioned.fill(
-                    child: url == null || url.isEmpty
+                    child: url.isEmpty
                         ? const ColoredBox(color: colorD9D9D9)
                         : AppCachedImage(imageUrl: url, fit: BoxFit.cover, showShimmer: true),
                   ),

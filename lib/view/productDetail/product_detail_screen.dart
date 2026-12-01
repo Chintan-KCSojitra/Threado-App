@@ -65,7 +65,11 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
     _prefetchProductImages();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      ProductDetailImageLoader.precacheInContext(context, _cubit.dataState.firstImageUrl);
+      ProductDetailImageLoader.precacheInContext(
+        context,
+        _cubit.dataState.firstImageUrl,
+        _cubit.dataState.firstThumbnailUrl,
+      );
     });
     _initScreenshotListener();
   }
@@ -73,7 +77,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
   void _prefetchProductImages() {
     for (final media in _cubit.dataState.mediaList) {
       if (media.type == ProductMediaType.image) {
-        ProductDetailImageLoader.warmCache(media.url);
+        ProductDetailImageLoader.warmCache(media.url, media.thumbnailUrl);
       }
     }
   }
@@ -181,8 +185,8 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                             _handleMedia(index);
                             final media = state.mediaList[index];
                             if (media.type == ProductMediaType.image) {
-                              ProductDetailImageLoader.warmCache(media.url);
-                              ProductDetailImageLoader.precacheInContext(context, media.url);
+                              ProductDetailImageLoader.warmCache(media.url, media.thumbnailUrl);
+                              ProductDetailImageLoader.precacheInContext(context, media.url, media.thumbnailUrl);
                             }
                           },
                           itemBuilder: (context, index) {

@@ -4,9 +4,17 @@ enum ProductMediaType { image, video }
 
 class ProductMediaItem {
   final String url;
+  final String? thumbnailUrl;
   final ProductMediaType type;
 
-  const ProductMediaItem({required this.url, required this.type});
+  const ProductMediaItem({required this.url, this.thumbnailUrl, required this.type});
+
+  String get previewUrl {
+    if (thumbnailUrl != null && thumbnailUrl!.trim().isNotEmpty) {
+      return thumbnailUrl!.trim();
+    }
+    return url;
+  }
 }
 
 abstract class ProductDetailState {
@@ -43,9 +51,7 @@ class ProductDetailStateData extends ProductDetailState {
 
   String get productDescription {
     final description = (product.description ?? '').trim();
-    return description.isEmpty
-        ? 'Details are not available for this product.'
-        : description;
+    return description.isEmpty ? 'Details are not available for this product.' : description;
   }
 
   List<String> get infoChips => <String>[
@@ -73,10 +79,13 @@ class ProductDetailStateData extends ProductDetailState {
   }
 
   String get firstImageUrl {
-    final images = mediaList
-        .where((item) => item.type == ProductMediaType.image)
-        .map((item) => item.url);
+    final images = mediaList.where((item) => item.type == ProductMediaType.image).map((item) => item.url);
     return images.isEmpty ? '' : images.first;
+  }
+
+  String get firstThumbnailUrl {
+    final images = mediaList.where((item) => item.type == ProductMediaType.image);
+    return images.isEmpty ? '' : images.first.previewUrl;
   }
 
   ProductDetailStateData copyWith({

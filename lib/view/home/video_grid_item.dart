@@ -669,7 +669,10 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
               children: [
                 Row(
                   children: [
-                    ClipRRect(borderRadius: BorderRadius.circular(8.r), child: _buildDialogThumb(state.firstImageUrl)),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(8.r),
+                      child: _buildDialogThumb(state.firstThumbnailUrl),
+                    ),
                     widthBox(10.w),
                     Expanded(
                       child: TextWidget(

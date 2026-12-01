@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:gif_view/gif_view.dart';
 import 'package:thredo/base/base_stateful_widget_state.dart';
 import 'package:thredo/res/color.dart';
@@ -24,10 +24,7 @@ class SplashScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return BlocProvider(
-      create: (_) => SplashCubit()..getImageList(),
-      child: const _SplashView(),
-    );
+    return BlocProvider(create: (_) => SplashCubit()..getImageList(), child: const _SplashView());
   }
 }
 
@@ -42,6 +39,7 @@ class _SplashView extends StatefulWidget {
 
 class _SplashScreenState extends BaseStatefulWidgetState<_SplashView> {
   bool _gifFinished = false;
+  bool _hasNavigated = false;
 
   @override
   bool get extendBodyBehindAppBar => true;
@@ -53,22 +51,18 @@ class _SplashScreenState extends BaseStatefulWidgetState<_SplashView> {
   bool get shouldHaveSafeArea => false;
 
   void _navigateToNext() async {
+    if (_hasNavigated) return;
+
     await SharedPreferenceUtil.getInstance();
-    if (!mounted) return;
+    if (!mounted || _hasNavigated) return;
+
+    _hasNavigated = true;
 
     final isLoggedIn = SharedPreferenceUtil.getBool(kPrefIsLogin);
     if (isLoggedIn) {
-      navigate(
-        context: context,
-        enterPage: const BottomMenuScreen(),
-        navigationType: NavigationType.pushAndClearStack,
-      );
+      navigate(context: context, enterPage: const BottomMenuScreen(), navigationType: NavigationType.pushAndClearStack);
     } else if (LocaleCubit.isLanguageOnboardingComplete()) {
-      navigate(
-        context: context,
-        enterPage: const LoginScreen(),
-        navigationType: NavigationType.pushAndClearStack,
-      );
+      navigate(context: context, enterPage: const LoginScreen(), navigationType: NavigationType.pushAndClearStack);
     } else {
       navigate(
         context: context,
@@ -99,9 +93,7 @@ class _SplashScreenState extends BaseStatefulWidgetState<_SplashView> {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   GifView(
-                    image: const AssetImage(
-                      GifAnimation.gifLogoAnimationFullyTransparent,
-                    ),
+                    image: const AssetImage(GifAnimation.gifLogoAnimationFullyTransparent),
                     width: 300.w,
                     height: 300.h,
                     autoPlay: true,
@@ -142,12 +134,7 @@ class _SplashScreenState extends BaseStatefulWidgetState<_SplashView> {
                           .toList()
                           .animate(interval: 100.ms, delay: 400.ms)
                           .fadeIn(duration: 400.ms, curve: Curves.easeOut)
-                          .slideY(
-                            begin: 0.3,
-                            end: 0,
-                            duration: 400.ms,
-                            curve: Curves.easeOutBack,
-                          ),
+                          .slideY(begin: 0.3, end: 0, duration: 400.ms, curve: Curves.easeOutBack),
                     ),
                   ),
                 ],

@@ -169,14 +169,14 @@ import 'dart:async';
 import 'dart:ui';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:overlay_support/overlay_support.dart';
 import 'package:pull_to_refresh/pull_to_refresh.dart';
-import 'package:thredo/l10n/app_localizations.dart';
-import 'package:thredo/localization/locale_cubit.dart';
 import 'package:thredo/res/color.dart';
 import 'package:thredo/services/screenshot_detector.dart';
 import 'package:thredo/utils/shared_preference_util.dart';
@@ -184,6 +184,9 @@ import 'package:thredo/view/splash/splash_screen.dart';
 import 'package:toastification/toastification.dart';
 
 import 'api/dio_helper.dart';
+import 'firebase_options.dart';
+import 'l10n/app_localizations.dart';
+import 'localization/locale_cubit.dart';
 
 GlobalKey<NavigatorState> rootNavigatorKey = GlobalKey<NavigatorState>();
 
@@ -205,20 +208,29 @@ Future<void> _initApp() async {
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
+  // Initialize Firebase
+  try {
+    await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  } catch (e, stack) {
+    debugPrint('Firebase initialization failed: $e\n$stack');
+  }
+
   // Register global error boundaries to prevent uncaught async/UI errors from crashing the app process
   FlutterError.onError = (details) {
     FlutterError.presentError(details);
+    FirebaseCrashlytics.instance.recordFlutterFatalError(details);
     debugPrint('Global FlutterError caught: ${details.exceptionAsString()}');
   };
 
   PlatformDispatcher.instance.onError = (error, stack) {
+    FirebaseCrashlytics.instance.recordError(error, stack, fatal: true);
     debugPrint('Global PlatformDispatcher caught error: $error\n$stack');
     return true; // Prevents crash
   };
 
-  // Increase image cache size to handle high-resolution shade cards safely
-  PaintingBinding.instance.imageCache.maximumSize = 500; // Increase number of images
-  PaintingBinding.instance.imageCache.maximumSizeBytes = 300 * 1024 * 1024; // 300 MB
+  // Increase image cache size to handle high-resolution images & videos safely
+  PaintingBinding.instance.imageCache.maximumSize = 5000; // 5000 images in memory
+  PaintingBinding.instance.imageCache.maximumSizeBytes = 1024 * 1024 * 1024; // 1 GB RAM cache
 
   // Lock orientation & set system UI before any async gap
   await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp, DeviceOrientation.portraitDown]);

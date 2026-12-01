@@ -22,16 +22,25 @@ import 'package:thredo/widget/product_filter_bottom_sheet.dart';
 import 'package:thredo/widget/text_widget.dart';
 
 class AllProductScreen extends StatelessWidget {
-  const AllProductScreen({super.key});
+  const AllProductScreen({super.key, this.autoFocusSearch = false, this.autoOpenFilter = false});
+
+  final bool autoFocusSearch;
+  final bool autoOpenFilter;
 
   @override
   Widget build(BuildContext context) {
-    return BlocProvider(create: (_) => AllProductCubit()..init(), child: const _AllProductView());
+    return BlocProvider(
+      create: (_) => AllProductCubit()..init(),
+      child: _AllProductView(autoFocusSearch: autoFocusSearch, autoOpenFilter: autoOpenFilter),
+    );
   }
 }
 
 class _AllProductView extends StatefulWidget {
-  const _AllProductView();
+  const _AllProductView({required this.autoFocusSearch, required this.autoOpenFilter});
+
+  final bool autoFocusSearch;
+  final bool autoOpenFilter;
 
   @override
   State<_AllProductView> createState() => _AllProductViewState();
@@ -46,6 +55,15 @@ class _AllProductViewState extends BaseStatefulWidgetState<_AllProductView> {
   void initState() {
     super.initState();
     _scrollController.addListener(_onScroll);
+    if (widget.autoOpenFilter) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        Future.delayed(const Duration(milliseconds: 300), () {
+          if (mounted) {
+            _openFilterSheet();
+          }
+        });
+      });
+    }
   }
 
   void _onScroll() {
@@ -107,6 +125,7 @@ class _AllProductViewState extends BaseStatefulWidgetState<_AllProductView> {
                   builder: (context, value, _) {
                     return TextEditingWidget(
                       controller: _searchController,
+                      autoFocus: widget.autoFocusSearch,
                       hint: 'Search products…',
                       textInputAction: TextInputAction.search,
                       onChanged: _onSearchChanged,
@@ -239,11 +258,7 @@ class _ProductTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final imageMedia = product.media?.firstWhere(
-      (m) => (m.mediaType ?? '').toLowerCase() == 'image' && (m.url ?? '').isNotEmpty,
-      orElse: () => Media(url: null),
-    );
-    final url = imageMedia?.url ?? (product.media?.isNotEmpty == true ? product.media!.first.url : null);
+    final url = product.displayThumbnailUrl;
 
     return GestureDetector(
       onTap: () => navigate(
@@ -251,7 +266,7 @@ class _ProductTile extends StatelessWidget {
       ),
       child: Container(
         color: colorF8F8F8,
-        child: url == null || url.isEmpty
+        child: url.isEmpty
             ? const ColoredBox(color: colorD9D9D9)
             : AppCachedImage(imageUrl: url, fit: BoxFit.cover, showShimmer: true),
       ),

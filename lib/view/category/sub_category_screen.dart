@@ -358,17 +358,7 @@ class _SubCategoryScreenState extends BaseStatefulWidgetState<_SubCategoryView> 
 
   Widget _buildCategoryItem(ProductListData product, int index,
       List<ProductListData> products) {
-    final imageMedia = product.media?.firstWhere(
-          (media) =>
-      (media.mediaType ?? '').toLowerCase() == 'image' &&
-          (media.url ?? '').isNotEmpty,
-      orElse: () => Media(url: null),
-    );
-    final String? firstMediaUrl = imageMedia?.url?.isNotEmpty == true
-        ? imageMedia?.url
-        : (product.media != null && product.media!.isNotEmpty
-        ? product.media!.first.url
-        : null);
+    final String firstMediaUrl = product.displayThumbnailUrl;
     return GestureDetector(
       onTap: () {
         navigate(
@@ -387,7 +377,7 @@ class _SubCategoryScreenState extends BaseStatefulWidgetState<_SubCategoryView> 
           children: [
             ClipRRect(
                 borderRadius: BorderRadius.circular(13.r),
-                child: firstMediaUrl == null || firstMediaUrl.isEmpty
+                child: firstMediaUrl.isEmpty
                     ? Container(color: colorE6E6E6)
                     : AppCachedImage(
                   memCacheWidth: 400,

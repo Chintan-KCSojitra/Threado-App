@@ -46,8 +46,8 @@ class MediaResizeUrl {
       return false;
     }
     if (lower.contains('/user/media/resize')) return false;
-    // Prefer direct media URLs served from the backend
-    if (lower.contains('/media/')) return false;
+    // Prefer direct media URLs and WebP thumbnails served from backend / CDN
+    if (lower.contains('/media/') || lower.contains('/thumbnails/') || lower.contains('/uploads/')) return false;
     return true;
   }
 }

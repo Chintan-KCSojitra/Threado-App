@@ -542,14 +542,8 @@ class _CompanyProfileScreenState extends BaseStatefulWidgetState<CompanyProfileS
     return [for (final page in pages) ...page];
   }
 
-  String? _resolveProductImageUrl(ProductListData product) {
-    final imageMedia = product.media?.firstWhere(
-      (m) => (m.mediaType ?? '').toLowerCase() == 'image' && (m.url ?? '').isNotEmpty,
-      orElse: () => Media(url: null),
-    );
-    if (imageMedia?.url?.isNotEmpty == true) return imageMedia!.url;
-    if (product.media?.isNotEmpty == true) return product.media!.first.url;
-    return null;
+  String _resolveProductImageUrl(ProductListData product) {
+    return product.displayThumbnailUrl;
   }
 
   Widget _buildProductTile(ProductListData item, {required int index, required List<ProductListData> allProducts}) {
@@ -558,7 +552,7 @@ class _CompanyProfileScreenState extends BaseStatefulWidgetState<CompanyProfileS
       onTap: () => navigate(
         enterPage: ProductReelScreen(productList: allProducts, initialIndex: index),
       ),
-      child: imageUrl == null || imageUrl.isEmpty
+      child: imageUrl.isEmpty
           ? Container(color: colorE6E6E6)
           : AppCachedImage(
               memCacheWidth: 400,

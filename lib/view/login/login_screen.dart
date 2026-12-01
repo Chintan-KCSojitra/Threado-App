@@ -11,9 +11,9 @@ import 'package:thredo/res/image.dart';
 import 'package:thredo/res/style.dart';
 import 'package:thredo/utils/header_images_store.dart';
 import 'package:thredo/utils/navigation_utils.dart';
-import 'package:thredo/view/bottomMenu/bottom_menu_screen.dart';
 import 'package:thredo/view/login/cubit/login_cubit.dart';
 import 'package:thredo/view/login/cubit/login_state.dart';
+import 'package:thredo/view/otpVerification/otp_verification_screen.dart';
 import 'package:thredo/view/profile/legal_document_screen.dart';
 import 'package:thredo/widget/app_cached_image.dart';
 import 'package:thredo/widget/common_button.dart';
@@ -39,7 +39,6 @@ class _LoginView extends StatefulWidget {
 
 class _LoginScreenState extends BaseStatefulWidgetState<_LoginView> with TickerProviderStateMixin {
   bool _termsAccepted = false;
-  bool _passwordObscured = true;
 
   late final AnimationController _waveController;
   late final AnimationController _scrollController;
@@ -88,7 +87,7 @@ class _LoginScreenState extends BaseStatefulWidgetState<_LoginView> with TickerP
     return BlocListener<LoginCubit, LoginState>(
       listener: (context, state) {
         if (state is SuccessState) {
-          navigate(enterPage: const BottomMenuScreen(), navigationType: NavigationType.pushAndClearStack);
+          navigate(enterPage: OtpVerificationScreen(phoneNumber: cubit.mobileNumberController.text.trim()));
         }
       },
       child: LayoutBuilder(
@@ -116,7 +115,6 @@ class _LoginScreenState extends BaseStatefulWidgetState<_LoginView> with TickerP
                         child: AnimatedBuilder(
                           animation: _scrollController,
                           child: Row(
-                            // pre-built once; shared between both Positioned rows
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               ..._headerImages.map((img) => _buildHeaderImage(img, 120.w, 160.h, 12.w)),
@@ -299,47 +297,13 @@ class _LoginScreenState extends BaseStatefulWidgetState<_LoginView> with TickerP
                                           ],
                                         ),
                                         heightBox(14.h),
-                                        TextWidget(
-                                          text: 'Password',
-                                          textStyle: BaseTextStyle.text500.copyWith(
-                                            fontSize: 14.sp,
-                                            color: color09064A,
-                                          ),
-                                        ),
-                                        heightBox(8.h),
-                                        TextEditingWidget(
-                                          textInputType: TextInputType.visiblePassword,
-                                          textInputAction: TextInputAction.done,
-                                          hint: '••••••••',
-                                          controller: cubit.passwordController,
-                                          passwordVisible: _passwordObscured,
-                                          suffixIconWidget: GestureDetector(
-                                            behavior: HitTestBehavior.opaque,
-                                            onTap: () {
-                                              setState(() {
-                                                _passwordObscured = !_passwordObscured;
-                                              });
-                                            },
-                                            child: Padding(
-                                              padding: EdgeInsets.symmetric(horizontal: 14.w),
-                                              child: Icon(
-                                                _passwordObscured
-                                                    ? Icons.visibility_off_outlined
-                                                    : Icons.visibility_outlined,
-                                                color: colorBlack.withValues(alpha: 0.4),
-                                                size: 20.sp,
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                        heightBox(14.h),
                                         _buildTermsAcceptanceRow(context, l10n),
                                         heightBox(16.h),
                                         BlocBuilder<LoginCubit, LoginState>(
                                               builder: (context, state) {
                                                 return CommonButton(
                                                   onTap: state is LoadingState ? null : () => _handleLogin(cubit),
-                                                  text: state is LoadingState ? 'Please wait...' : l10n.login,
+                                                  text: state is LoadingState ? 'Sending OTP...' : 'Send OTP',
                                                 );
                                               },
                                             )
@@ -370,7 +334,7 @@ class _LoginScreenState extends BaseStatefulWidgetState<_LoginView> with TickerP
       showMessage(message: AppLocalizations.of(context).loginAcceptTermsRequired);
       return;
     }
-    cubit.login();
+    cubit.sendOtp();
   }
 
   void _openLegalDocument(LegalDocumentType type) {

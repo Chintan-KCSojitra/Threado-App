@@ -1,4 +1,3 @@
-import 'package:thredo/widget/app_cached_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -9,19 +8,17 @@ import 'package:thredo/res/image.dart';
 import 'package:thredo/res/style.dart';
 import 'package:thredo/view/wishlist/cubit/wish_list_cubit.dart';
 import 'package:thredo/view/wishlist/cubit/wish_list_state.dart';
+import 'package:thredo/widget/app_cached_image.dart';
 import 'package:thredo/widget/app_loader.dart';
 import 'package:thredo/widget/common_appbar.dart';
 import 'package:thredo/widget/text_widget.dart';
 
-class WishListScreen extends StatelessWidget{
+class WishListScreen extends StatelessWidget {
   const WishListScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return BlocProvider(
-      create: (_) => WishListCubit()..getWishList(),
-      child: const _WishListScreenView(),
-    );
+    return BlocProvider(create: (_) => WishListCubit()..getWishList(), child: const _WishListScreenView());
   }
 }
 
@@ -33,7 +30,6 @@ class _WishListScreenView extends StatefulWidget {
 }
 
 class _WishListScreenState extends BaseStatefulWidgetState<_WishListScreenView> {
-
   @override
   PreferredSizeWidget? buildAppBar(BuildContext context) {
     return const CommonAppBar(title: 'Wishlist');
@@ -53,10 +49,7 @@ class _WishListScreenState extends BaseStatefulWidgetState<_WishListScreenView> 
           return Center(
             child: TextWidget(
               text: 'No items in your wishlist yet',
-              textStyle: BaseTextStyle.text500.copyWith(
-                fontSize: 16.sp,
-                color: color79747E,
-              ),
+              textStyle: BaseTextStyle.text500.copyWith(fontSize: 16.sp, color: color79747E),
             ),
           );
         }
@@ -80,16 +73,7 @@ class _WishListScreenState extends BaseStatefulWidgetState<_WishListScreenView> 
               final product = item.product;
               if (product == null) return const SizedBox();
 
-              String imageUrl = '';
-              if (product.media != null && product.media!.isNotEmpty) {
-                try {
-                  imageUrl = product.media!.firstWhere(
-                    (m) => m.mediaType?.toLowerCase() == 'image' && (m.url?.isNotEmpty ?? false),
-                  ).url ?? '';
-                } catch (_) {
-                  imageUrl = product.media!.first.url ?? '';
-                }
-              }
+              final imageUrl = product.displayThumbnailUrl;
 
               return Container(
                 decoration: BoxDecoration(
@@ -97,11 +81,7 @@ class _WishListScreenState extends BaseStatefulWidgetState<_WishListScreenView> 
                   borderRadius: BorderRadius.circular(16.r),
                   border: Border.all(color: colorE6E6E6),
                   boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.04),
-                      blurRadius: 10,
-                      offset: const Offset(0, 4),
-                    ),
+                    BoxShadow(color: Colors.black.withValues(alpha: 0.04), blurRadius: 10, offset: const Offset(0, 4)),
                   ],
                 ),
                 child: Stack(
@@ -132,10 +112,7 @@ class _WishListScreenState extends BaseStatefulWidgetState<_WishListScreenView> 
                             children: [
                               TextWidget(
                                 text: product.name ?? 'Product',
-                                textStyle: BaseTextStyle.text600.copyWith(
-                                  fontSize: 14.sp,
-                                  color: color09064A,
-                                ),
+                                textStyle: BaseTextStyle.text600.copyWith(fontSize: 14.sp, color: color09064A),
                               ),
                               /*heightBox(4.h),
                               TextWidget(
@@ -169,14 +146,10 @@ class _WishListScreenState extends BaseStatefulWidgetState<_WishListScreenView> 
                                 color: Colors.black.withValues(alpha: 0.1),
                                 blurRadius: 4,
                                 offset: const Offset(0, 2),
-                              )
-                            ]
+                              ),
+                            ],
                           ),
-                          child: Icon(
-                            Icons.favorite,
-                            color: const Color(0xFFE56A6A),
-                            size: 18.sp,
-                          ),
+                          child: Icon(Icons.favorite, color: const Color(0xFFE56A6A), size: 18.sp),
                         ),
                       ),
                     ),
