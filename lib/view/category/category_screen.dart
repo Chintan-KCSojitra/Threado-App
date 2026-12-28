@@ -181,7 +181,7 @@ class _CategoryViewState extends BaseStatefulWidgetState<_CategoryView> {
       sliver: SliverGrid(
         gridDelegate: _gridDelegate,
         delegate: SliverChildBuilderDelegate(
-          (_, __) => _SkeletonCard(),
+          (_, _) => _SkeletonCard(),
           childCount: 6,
         ),
       ),
@@ -334,6 +334,8 @@ class _CategoryCard extends StatelessWidget {
                       )
                     : AppCachedImage(
                         imageUrl: imageUrl,
+                        useMemCache: true,
+                        memCacheWidth: 480,
                         fadeInDuration: const Duration(milliseconds: 200),
                         showShimmer: true,
                         errorAssetPath: PNGImages.imgThread1,

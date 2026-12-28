@@ -3,12 +3,12 @@ class BannerResponse {
 
   BannerResponse.fromJson(dynamic json) {
     if (json is! Map) return;
-    success = json['success'] as bool?;
-    message = json['message'] as String?;
+    success = json['success'] is bool ? json['success'] as bool : null;
+    message = json['message']?.toString();
     if (json['data'] is List) {
       data = [];
       for (final v in (json['data'] as List)) {
-        if (v != null) {
+        if (v is Map) {
           data?.add(BannerData.fromJson(v));
         }
       }
@@ -34,11 +34,14 @@ class BannerData {
   BannerData({this.id, this.imageUrl, this.isActive, this.sortOrder, this.createdAt});
 
   BannerData.fromJson(dynamic json) {
-    id = json['id'];
-    imageUrl = json['image_url'];
-    isActive = json['is_active'];
-    sortOrder = json['sort_order'];
-    createdAt = json['created_at'];
+    if (json is! Map) return;
+    id = json['id']?.toString();
+    imageUrl = json['image_url']?.toString();
+    isActive = json['is_active'] is bool ? json['is_active'] as bool : null;
+    sortOrder = json['sort_order'] is num
+        ? json['sort_order'] as num
+        : num.tryParse(json['sort_order']?.toString() ?? '');
+    createdAt = json['created_at']?.toString();
   }
   String? id;
   String? imageUrl;

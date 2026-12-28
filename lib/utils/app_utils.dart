@@ -1,10 +1,11 @@
-// import 'package:device_info_plus/device_info_plus.dart';
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:intl/intl.dart';
 import 'package:thredo/main.dart';
 import 'package:thredo/res/color.dart';
-import 'package:thredo/res/strings.dart';
+import 'package:thredo/utils/helper.dart';
 import 'package:thredo/res/style.dart';
 import 'package:thredo/utils/navigation_utils.dart';
 import 'package:thredo/utils/shared_preference_util.dart';
@@ -38,20 +39,35 @@ class AppUtils {
     return DateFormat('hh:mm a').format(dateTime);
   }
 
-  bool _isShowingSessionExpiredDialog = false;
+  void handleUnauthenticatedSession({required int generation}) {
+    unawaited(endSession(generation, expired: true).catchError((Object error) {
+      debugPrint('Session expiry presentation failed (${error.runtimeType}).');
+    }));
+  }
 
-  void handleUnauthenticatedSession({String? message}) {
-    if (_isShowingSessionExpiredDialog) return;
-    if (!SharedPreferenceUtil.getBool(kPrefIsLogin)) return;
-
-    final context = rootNavigatorKey.currentContext;
-    if (context == null) {
-      logout();
-      return;
+  Future<void> endSession(int generation, {bool expired = false}) async {
+    if (generation != SharedPreferenceUtil.generation || !SharedPreferenceUtil.isAuthenticated) return;
+    final cleanup = SharedPreferenceUtil.clearData();
+    final signedOut = SharedPreferenceUtil.generation;
+    // Invalidate before navigation. A second 401 can never clear a newer login.
+    if (rootNavigatorKey.currentState?.mounted == true) {
+      navigate(enterPage: const LoginScreen(), navigationType: NavigationType.pushAndClearStack);
+      if (expired) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          final context = rootNavigatorKey.currentContext;
+          if (context != null && context.mounted && signedOut == SharedPreferenceUtil.generation) {
+            _showExpiredDialog(context);
+          }
+        });
+      }
     }
+    final cleared = await cleanup;
+    if (!cleared && signedOut == SharedPreferenceUtil.generation && rootNavigatorKey.currentState?.mounted == true) {
+      showMessage(message: 'Local sign-out cleanup was incomplete. Check device storage before continuing.');
+    }
+  }
 
-    _isShowingSessionExpiredDialog = true;
-
+  void _showExpiredDialog(BuildContext context) {
     showDialog<void>(
       context: context,
       barrierDismissible: false,
@@ -87,7 +103,7 @@ class AppUtils {
                   ),
                   SizedBox(height: 8.0.h),
                   TextWidget(
-                    text: message ?? 'Your session has expired. Please log in again to continue.',
+                    text: 'Your session has expired. Please log in again to continue.',
                     textAlign: TextAlign.center,
                     textStyle: BaseTextStyle.text400.copyWith(fontSize: 13.0.sp, color: color79747E),
                   ),
@@ -98,11 +114,7 @@ class AppUtils {
                       text: 'OK',
                       backgroundColor: const Color(0xFF09064A),
                       textColor: colorWhite,
-                      onTap: () {
-                        _isShowingSessionExpiredDialog = false;
-                        Navigator.of(dialogContext, rootNavigator: true).pop();
-                        logout();
-                      },
+                      onTap: () => Navigator.of(dialogContext, rootNavigator: true).pop(),
                     ),
                   ),
                 ],
@@ -111,17 +123,7 @@ class AppUtils {
           ),
         );
       },
-    ).then((_) {
-      _isShowingSessionExpiredDialog = false;
-    });
-  }
-
-  void logout() {
-    _isShowingSessionExpiredDialog = false;
-    SharedPreferenceUtil.putValue(kPrefIsLogin, false);
-    SharedPreferenceUtil.putValue(kPrefDeviceToken, '');
-    SharedPreferenceUtil.removeUserData();
-    navigate(enterPage: const LoginScreen(), navigationType: NavigationType.pushAndClearStack);
+    );
   }
 
   void hideProgressDialog(BuildContext context) {

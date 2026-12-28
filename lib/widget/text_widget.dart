@@ -48,7 +48,7 @@ class TextWidget extends StatelessWidget {
           applyHeightToFirstAscent: false,
           applyHeightToLastDescent: false,
         ),
-        text!,
+        text ?? '',
         textAlign: textAlign,
         maxLines: maxLines,
         softWrap: true,

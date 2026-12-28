@@ -63,7 +63,7 @@ npx vercel --prod
 
 ## Before going live — checklist
 
-- [ ] Replace placeholder Play Store link if your listing URL differs
+- [ ] Verify the public application ID with the Play Console owner. Compare it with the release manifest and the Google Play link in the landing page before publishing.
 - [ ] Confirm `support@thredo.com` is active and monitored
 - [ ] Add real app screenshots to `assets/images/` if available (update gallery in `index.html`)
 - [ ] Update `og:url` in `index.html` to your live domain
@@ -74,8 +74,7 @@ npx vercel --prod
 
 - **App name:** Threado
 - **Developer:** Thredo
-- **Package:** `com.app.thredo`
-- **Play Store:** `https://play.google.com/store/apps/details?id=com.app.thredo`
+- The Play link in the download section is a placeholder until the owner verifies it. Use `https://play.google.com/store/apps/details?id=<approved-application-id>` only after replacing the placeholder with the published ID. Never derive it from a test installation or the Kotlin namespace.
 
 ## Brand colors
 

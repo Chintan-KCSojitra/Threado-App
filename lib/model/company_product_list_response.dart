@@ -1,3 +1,5 @@
+import 'package:thredo/utils/web_uri.dart';
+
 import 'package:thredo/model/product_list_response.dart';
 
 class CompanyProductListResponse {
@@ -121,23 +123,35 @@ class CompanyProductData {
     category = json['category'] != null ? Category.fromJson(json['category']) : null;
     company = json['company'] != null ? Company.fromJson(json['company']) : null;
     createdAt = json['created_at'];
-    if (json['media'] != null) {
+    if (json['images'] is List) {
+      images = [];
+      for (final v in (json['images'] as List)) {
+        if (v is Map) images?.add(Media.fromJson(v));
+      }
+    }
+    if (json['videos'] is List) {
+      videos = [];
+      for (final v in (json['videos'] as List)) {
+        if (v is Map) videos?.add(Media.fromJson(v));
+      }
+    }
+    if (json['media'] is List) {
       media = [];
-      json['media'].forEach((v) {
-        media?.add(Media.fromJson(v));
-      });
+      for (final v in (json['media'] as List)) {
+        if (v is Map) media?.add(Media.fromJson(v));
+      }
     }
-    if (json['colors'] != null) {
+    if (json['colors'] is List) {
       colors = [];
-      json['colors'].forEach((v) {
-        colors?.add(Colors.fromJson(v));
-      });
+      for (final v in (json['colors'] as List)) {
+        if (v is Map) colors?.add(Colors.fromJson(v));
+      }
     }
-    if (json['materials'] != null) {
+    if (json['materials'] is List) {
       materials = [];
-      json['materials'].forEach((v) {
-        materials?.add(Materials.fromJson(v));
-      });
+      for (final v in (json['materials'] as List)) {
+        if (v is Map) materials?.add(Materials.fromJson(v));
+      }
     }
     denier = json['denier'];
     meter = json['meter'];
@@ -161,6 +175,8 @@ class CompanyProductData {
   Category? category;
   Company? company;
   String? createdAt;
+  List<Media>? images;
+  List<Media>? videos;
   List<Media>? media;
   List<Colors>? colors;
   List<Materials>? materials;
@@ -175,19 +191,56 @@ class CompanyProductData {
   String? stockDetails;
   String? manufacturingTime;
 
+  List<Media> get imageList {
+    if (images != null && images!.isNotEmpty) return images!;
+    return media?.where((m) => (m.mediaType ?? '').toLowerCase() == 'image').toList() ?? [];
+  }
+
+  List<Media> get videoList {
+    if (videos != null && videos!.isNotEmpty) return videos!;
+    return media?.where((m) => (m.mediaType ?? '').toLowerCase() == 'video').toList() ?? [];
+  }
+
+  List<Media> get sortedMedia {
+    final imgs = imageList;
+    final vids = videoList;
+    if (imgs.isNotEmpty || vids.isNotEmpty) {
+      return [...imgs, ...vids];
+    }
+    if (media != null && media!.isNotEmpty) {
+      final imgItems = <Media>[];
+      final vidItems = <Media>[];
+      for (final m in media!) {
+        final mType = (m.mediaType ?? '').toLowerCase();
+        final url = (m.url ?? '').toLowerCase();
+        final isVideo =
+            mType.contains('video') ||
+            url.endsWith('.mp4') ||
+            url.endsWith('.mov') ||
+            url.endsWith('.webm') ||
+            url.endsWith('.m3u8');
+        if (isVideo) {
+          vidItems.add(m);
+        } else {
+          imgItems.add(m);
+        }
+      }
+      return [...imgItems, ...vidItems];
+    }
+    return [];
+  }
+
   Media? get primaryMedia {
-    if (media == null || media!.isEmpty) return null;
-    for (final m in media!) {
-      if ((m.mediaType ?? '').toLowerCase() == 'image' && (m.isPrimary ?? false)) {
-        return m;
+    final imgs = imageList;
+    if (imgs.isNotEmpty) {
+      for (final m in imgs) {
+        if (m.isPrimary ?? false) return m;
       }
+      return imgs.first;
     }
-    for (final m in media!) {
-      if ((m.mediaType ?? '').toLowerCase() == 'image') {
-        return m;
-      }
-    }
-    return media!.first;
+    final sorted = sortedMedia;
+    if (sorted.isNotEmpty) return sorted.first;
+    return null;
   }
 
   String get displayThumbnailUrl {
@@ -457,13 +510,13 @@ class Company {
     pincode = json['pincode'];
     email = json['email'];
     phone = json['phone'];
-    website = json['website'];
+    website = supplierLink(json['website']);
     isActive = json['is_active'];
-    instagramUrl = json['instagram_url'];
-    facebookUrl = json['facebook_url'];
-    twitterUrl = json['twitter_url'];
-    youtubeUrl = json['youtube_url'];
-    linkedinUrl = json['linkedin_url'];
+    instagramUrl = supplierLink(json['instagram_url']);
+    facebookUrl = supplierLink(json['facebook_url']);
+    twitterUrl = supplierLink(json['twitter_url']);
+    youtubeUrl = supplierLink(json['youtube_url']);
+    linkedinUrl = supplierLink(json['linkedin_url']);
     whatsappNumber = json['whatsapp_number'];
     createdAt = json['created_at'];
   }

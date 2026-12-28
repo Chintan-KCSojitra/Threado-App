@@ -3,12 +3,12 @@ class MaterialsListResponse {
 
   MaterialsListResponse.fromJson(dynamic json) {
     if (json is! Map) return;
-    success = json['success'] as bool?;
-    message = json['message'] as String?;
+    success = json['success'] is bool ? json['success'] as bool : null;
+    message = json['message']?.toString();
     if (json['data'] is List) {
       data = [];
       for (final v in (json['data'] as List)) {
-        if (v != null) {
+        if (v is Map) {
           data?.add(MaterialsData.fromJson(v));
         }
       }
@@ -37,10 +37,11 @@ class MaterialsData {
   MaterialsData({this.id, this.name, this.description, this.isActive});
 
   MaterialsData.fromJson(dynamic json) {
-    id = json['id'];
-    name = json['name'];
-    description = json['description'];
-    isActive = json['is_active'];
+    if (json is! Map) return;
+    id = json['id']?.toString();
+    name = json['name']?.toString();
+    description = json['description']?.toString();
+    isActive = json['is_active'] is bool ? json['is_active'] as bool : null;
   }
   String? id;
   String? name;

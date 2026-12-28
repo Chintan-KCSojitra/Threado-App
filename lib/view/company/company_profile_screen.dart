@@ -4,15 +4,19 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:infinite_scroll_pagination/infinite_scroll_pagination.dart';
 import 'package:thredo/base/base_stateful_widget_state.dart';
 import 'package:thredo/l10n/app_localizations.dart';
+import 'package:thredo/localization/feedback_labels.dart';
 import 'package:thredo/model/company_list_response.dart';
+import 'package:thredo/model/company_review_submission_result.dart';
 import 'package:thredo/model/product_list_response.dart' hide Colors;
 import 'package:thredo/res/color.dart';
 import 'package:thredo/res/image.dart';
 import 'package:thredo/res/style.dart';
 import 'package:thredo/utils/navigation_utils.dart';
+import 'package:thredo/utils/web_uri.dart';
 import 'package:thredo/view/company/company_review_dialog.dart';
 import 'package:thredo/view/company/company_reviews_screen.dart';
 import 'package:thredo/view/company/cubit/company_cubit.dart';
+import 'package:thredo/view/company/cubit/company_paging.dart';
 import 'package:thredo/view/company/shade_cards_gallery_screen.dart';
 import 'package:thredo/view/company/widgets/company_review_tile.dart';
 import 'package:thredo/view/productDetail/product_reel_screen.dart';
@@ -38,7 +42,7 @@ class CompanyProfileScreen extends StatefulWidget {
 
 class _CompanyProfileScreenState extends BaseStatefulWidgetState<CompanyProfileScreen> {
   late final CompanyCubit _companyCubit;
-  late final PagingController<int, ProductListData> _pagingController;
+  late final CompanyPaging<ProductListData> _paging;
   late final ScrollController _scrollController;
   late CompanyListData _company;
 
@@ -57,18 +61,7 @@ class _CompanyProfileScreenState extends BaseStatefulWidgetState<CompanyProfileS
     super.initState();
     _company = widget.company;
     _companyCubit = CompanyCubit();
-    _pagingController = PagingController<int, ProductListData>(
-      getNextPageKey: (state) {
-        final pages = state.pages;
-        if (pages == null || pages.isEmpty) return 1;
-        final lastPage = pages.last;
-        if (lastPage.length < CompanyCubit.pageSize) return null;
-        final lastKey = state.keys?.last ?? 1;
-        return lastKey <= 0 ? 2 : lastKey + 1;
-      },
-      fetchPage: (page) =>
-          _companyCubit.fetchCompanyProductsPage(companyId: _company.id ?? '', page: page <= 0 ? 1 : page),
-    );
+    _paging = _companyCubit.products(_company.id);
 
     _scrollController = ScrollController();
     _scrollController.addListener(_onScroll);
@@ -77,8 +70,9 @@ class _CompanyProfileScreenState extends BaseStatefulWidgetState<CompanyProfileS
 
     // Measure the header after the first frame so we know the trigger offset.
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       final box = _headerKey.currentContext?.findRenderObject() as RenderBox?;
-      if (box != null) _headerHeight = box.size.height;
+      if (box != null && box.hasSize) _headerHeight = box.size.height;
     });
   }
 
@@ -98,7 +92,7 @@ class _CompanyProfileScreenState extends BaseStatefulWidgetState<CompanyProfileS
   void dispose() {
     _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
-    _pagingController.dispose();
+    _paging.dispose();
     _companyCubit.close();
     super.dispose();
   }
@@ -125,8 +119,8 @@ class _CompanyProfileScreenState extends BaseStatefulWidgetState<CompanyProfileS
     final company = _company;
     final sortedReviews = company.sortedReviews;
     final previewReviews = sortedReviews.take(5).toList();
-    final totalReviews = company.reviewCount ?? sortedReviews.length;
-    final canAddReview = !company.hasUserReviewed;
+    final totalReviews = company.displayReviewCount ?? sortedReviews.length;
+    final canAddReview = !company.hasUserReviewed && !_companyCubit.hasReviewSubmission(company.id);
 
     return RefreshIndicator(
       color: colorPrimary,
@@ -246,21 +240,22 @@ class _CompanyProfileScreenState extends BaseStatefulWidgetState<CompanyProfileS
                         context,
                         companyName: company.name ?? 'Company',
                         onSubmit: (rating, reviewText) async {
-                          try {
-                            final success = await _companyCubit.addCompanyReview(
-                              companyId: company.id ?? '',
-                              rating: rating,
-                              reviewText: reviewText,
-                            );
-                            if (success && mounted) {
+                          final result = await _companyCubit.addCompanyReview(
+                            companyId: company.id ?? '',
+                            rating: rating,
+                            reviewText: reviewText,
+                          );
+                          if (mounted && _companyCubit.isSessionActive) {
+                            final refreshed = result == CompanyReviewSubmissionResult.accepted
+                                ? await _companyCubit.fetchCompanyDetails(company.id)
+                                : null;
+                            if (mounted && _companyCubit.isSessionActive) {
                               setState(() {
-                                _company = _company.withSubmittedReview(rating: rating, reviewText: reviewText);
+                                if (refreshed != null) _company = refreshed;
                               });
                             }
-                            return success;
-                          } catch (e) {
-                            return false;
                           }
+                          return result;
                         },
                       ),
                     ),
@@ -274,43 +269,49 @@ class _CompanyProfileScreenState extends BaseStatefulWidgetState<CompanyProfileS
                       if ((company.address != null && company.address!.isNotEmpty) ||
                           (company.city != null && company.city!.isNotEmpty))
                         _socialIconButton(
-                          onTap: () {
+                          onTap: () async {
                             final query = [
                               company.address,
                               company.city,
                               company.pincode,
                             ].where((e) => e != null && e.isNotEmpty).join(', ');
                             final uri = Uri.parse('https://maps.google.com/?q=${Uri.encodeComponent(query)}');
-                            launchUrl(uri, mode: LaunchMode.externalApplication);
+                            try {
+                              if (await canLaunchUrl(uri)) {
+                                await launchUrl(uri, mode: LaunchMode.externalApplication);
+                              }
+                            } catch (e) {
+                              debugPrint('Supplier map unavailable (${e.runtimeType}).');
+                            }
                           },
                           child: SvgPicture.asset(SVGImages.icLocation, width: 20.w),
                         ),
-                      if (company.website != null && company.website!.isNotEmpty)
+                      if (webUri(company.website, allowBareDomain: true) != null)
                         _socialIconButton(
                           onTap: () => _openUrl(company.website),
                           child: Icon(Icons.language, size: 20.w, color: color09064A),
                         ),
-                      if (company.facebookUrl != null && company.facebookUrl!.isNotEmpty)
+                      if (webUri(company.facebookUrl, allowBareDomain: true) != null)
                         _socialIconButton(
                           onTap: () => _openUrl(company.facebookUrl),
                           child: SvgPicture.asset(SVGImages.icFacebook, width: 20.w),
                         ),
-                      if (company.instagramUrl != null && company.instagramUrl!.isNotEmpty)
+                      if (webUri(company.instagramUrl, allowBareDomain: true) != null)
                         _socialIconButton(
                           onTap: () => _openUrl(company.instagramUrl),
                           child: Image.asset(PNGImages.imgInstagram, width: 20.w),
                         ),
-                      if (company.twitterUrl != null && company.twitterUrl!.isNotEmpty)
+                      if (webUri(company.twitterUrl, allowBareDomain: true) != null)
                         _socialIconButton(
                           onTap: () => _openUrl(company.twitterUrl),
                           child: Icon(Icons.alternate_email, size: 20.w, color: colorBlack),
                         ),
-                      if (company.youtubeUrl != null && company.youtubeUrl!.isNotEmpty)
+                      if (webUri(company.youtubeUrl, allowBareDomain: true) != null)
                         _socialIconButton(
                           onTap: () => _openUrl(company.youtubeUrl),
                           child: Icon(Icons.play_circle_fill, size: 20.w, color: Colors.red),
                         ),
-                      if (company.linkedinUrl != null && company.linkedinUrl!.isNotEmpty)
+                      if (webUri(company.linkedinUrl, allowBareDomain: true) != null)
                         _socialIconButton(
                           onTap: () => _openUrl(company.linkedinUrl),
                           child: TextWidget(
@@ -370,7 +371,7 @@ class _CompanyProfileScreenState extends BaseStatefulWidgetState<CompanyProfileS
           SliverPadding(
             padding: EdgeInsets.fromLTRB(0.w, 0, 0.w, 20.h),
             sliver: PagingListener<int, ProductListData>(
-              controller: _pagingController,
+              controller: _paging.controller,
               builder: (context, state, fetchNextPage) {
                 final allProducts = _flattenLoadedProducts(state);
                 return PagedSliverGrid<int, ProductListData>(
@@ -403,10 +404,7 @@ class _CompanyProfileScreenState extends BaseStatefulWidgetState<CompanyProfileS
     );
   }
 
-  Future<void> _onRefreshProducts() async {
-    _pagingController.refresh();
-    await Future<void>.delayed(const Duration(milliseconds: 700));
-  }
+  Future<void> _onRefreshProducts() => _paging.refresh();
 
   Widget _buildReviewsSection({
     required AppLocalizations l10n,
@@ -415,8 +413,7 @@ class _CompanyProfileScreenState extends BaseStatefulWidgetState<CompanyProfileS
     required num totalReviews,
     required bool showViewAll,
   }) {
-    final rating = company.averageRating ?? 0;
-    final hasRating = rating > 0 || totalReviews > 0;
+    final rating = company.displayRating;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -441,7 +438,13 @@ class _CompanyProfileScreenState extends BaseStatefulWidgetState<CompanyProfileS
               ),
           ],
         ),
-        if (hasRating) ...[
+        if (rating == null && totalReviews > 0) ...[
+          heightBox(8.h),
+          TextWidget(
+            text: '${context.feedbackLabels.unavailable} ($totalReviews)',
+            textStyle: BaseTextStyle.text400.copyWith(fontSize: 12.sp, color: color79747E),
+          ),
+        ] else if (rating != null && (rating > 0 || totalReviews > 0)) ...[
           heightBox(8.h),
           Row(
             children: [
@@ -455,7 +458,7 @@ class _CompanyProfileScreenState extends BaseStatefulWidgetState<CompanyProfileS
               }),
               widthBox(6.w),
               TextWidget(
-                text: rating > 0 ? rating.toStringAsFixed(1) : '0.0',
+                text: rating.toStringAsFixed(1),
                 textStyle: BaseTextStyle.text600.copyWith(fontSize: 13.sp, color: colorCEAB8D),
               ),
               if (totalReviews > 0) ...[
@@ -480,7 +483,7 @@ class _CompanyProfileScreenState extends BaseStatefulWidgetState<CompanyProfileS
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               itemCount: previewReviews.length,
-              separatorBuilder: (_, __) => SizedBox(width: 10.w),
+              separatorBuilder: (_, _) => SizedBox(width: 10.w),
               itemBuilder: (context, index) {
                 return SizedBox(
                   width: 228.w,
@@ -500,6 +503,8 @@ class _CompanyProfileScreenState extends BaseStatefulWidgetState<CompanyProfileS
     }
     return AppCachedImage(
       imageUrl: logo,
+      useMemCache: true,
+      memCacheWidth: 180,
       height: 62.h,
       width: 62.w,
       fit: BoxFit.cover,
@@ -516,6 +521,8 @@ class _CompanyProfileScreenState extends BaseStatefulWidgetState<CompanyProfileS
     }
     return AppCachedImage(
       imageUrl: logo,
+      useMemCache: true,
+      memCacheWidth: 96,
       height: 32.h,
       width: 32.w,
       fit: BoxFit.cover,
@@ -555,8 +562,8 @@ class _CompanyProfileScreenState extends BaseStatefulWidgetState<CompanyProfileS
       child: imageUrl.isEmpty
           ? Container(color: colorE6E6E6)
           : AppCachedImage(
+              useMemCache: true,
               memCacheWidth: 400,
-              memCacheHeight: 400,
               imageUrl: imageUrl,
               fit: BoxFit.cover,
               width: double.infinity,
@@ -568,16 +575,20 @@ class _CompanyProfileScreenState extends BaseStatefulWidgetState<CompanyProfileS
   }
 
   Future<void> _openUrl(String? url) async {
-    final value = (url ?? '').trim();
-    if (value.isEmpty) return;
-    final uri = Uri.tryParse(value);
+    final uri = webUri(url, allowBareDomain: true);
     if (uri == null) return;
-    await launchUrl(uri, mode: LaunchMode.externalApplication);
+    try {
+      if (await canLaunchUrl(uri)) {
+        await launchUrl(uri, mode: LaunchMode.externalApplication);
+      }
+    } catch (e) {
+      debugPrint('Supplier link unavailable (${e.runtimeType}).');
+    }
   }
 
   @override
   Widget? buildFloating(BuildContext context) {
-    final showShadeCard = _company.shadeCardEnabled == true && (_company.shadeCards?.isNotEmpty ?? false);
+    final showShadeCard = _company.canOpenShadeCards;
     if (!showShadeCard) return null;
 
     return CommonButton(
@@ -595,7 +606,9 @@ class _CompanyProfileScreenState extends BaseStatefulWidgetState<CompanyProfileS
         navigate(
           enterPage: ShadeCardsGalleryScreen(
             companyName: _company.name ?? 'Company',
+            companyId: _company.id,
             shadeCards: _company.shadeCards ?? [],
+            shadeCardGroups: _company.shadeCardGroups ?? [],
           ),
         );
       },

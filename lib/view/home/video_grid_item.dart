@@ -208,10 +208,12 @@ import 'package:thredo/res/strings.dart';
 import 'package:thredo/res/style.dart';
 import 'package:thredo/services/screenshot_detector.dart';
 import 'package:thredo/utils/navigation_utils.dart';
+import 'package:thredo/utils/web_uri.dart';
 import 'package:thredo/view/company/company_profile_screen.dart';
 import 'package:thredo/view/productDetail/cubit/product_detail_cubit.dart';
 import 'package:thredo/view/productDetail/cubit/product_detail_state.dart';
 import 'package:thredo/widget/app_cached_image.dart';
+import 'package:thredo/view/wishlist/wishlist_button.dart';
 import 'package:thredo/widget/app_loader.dart';
 import 'package:thredo/widget/common_widgets.dart';
 import 'package:thredo/widget/profile_image_widget.dart';
@@ -275,6 +277,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
   void initState() {
     super.initState();
     _cubit = ProductDetailCubit(widget.productData);
+    _cubit.wishlist.ensureLoaded();
     // [OPT-4] keepPage: true is the default but makes it explicit; avoids
     // the controller resetting to page 0 on a hot reload.
     _pageController = PageController(keepPage: true);
@@ -285,15 +288,18 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
   }
 
   Future<void> _initScreenshotListener() async {
-    _subscription = await ScreenshotDetector.listen((event) {
-      debugPrint('Screenshot Captured: $event');
+    final subscription = await ScreenshotDetector.listen((_) {
+      if (!mounted || !_cubit.isSessionActive) return;
       final productId = widget.productData.id ?? '';
       if (productId.isEmpty) return;
       _cubit.screenCaptureEvent(productId);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Screenshot Captured!')));
-      }
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Screenshot Captured!')));
     });
+    if (!mounted || !_cubit.isSessionActive) {
+      await subscription.cancel();
+      return;
+    }
+    _subscription = subscription;
   }
 
   Future<void> _handleMedia(int index) async {
@@ -419,12 +425,16 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                 Positioned(
                   right: 16.w,
                   top: topPadding + 8.h,
-                  child: GestureDetector(
-                    onTap: _cubit.onWishlistTap,
-                    child: _WishlistButton(
-                      isLoading: state.isWishlistLoading,
-                      isLiked: state.isLiked,
-                      shadow: _cardShadow,
+                  child: WishlistButton(
+                    cubit: _cubit.wishlist,
+                    productId: state.product.id,
+                    size: 24.sp,
+                    padding: 10.w,
+                    emptyColor: color010103,
+                    decoration: BoxDecoration(
+                      color: colorWhite,
+                      borderRadius: BorderRadius.circular(12.r),
+                      boxShadow: _cardShadow,
                     ),
                   ),
                 ).animate().fadeIn(delay: 80.ms, duration: 260.ms).slideY(begin: -0.2, end: 0),
@@ -751,10 +761,11 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
   }
 
   Future<void> openSocialApp({required Uri appUri, required Uri webUri}) async {
-    if (await canLaunchUrl(appUri)) {
-      await launchUrl(appUri, mode: LaunchMode.externalApplication);
-    } else {
-      await launchUrl(webUri, mode: LaunchMode.externalApplication);
+    try {
+      final target = await canLaunchUrl(appUri) ? appUri : webUri;
+      await launchUrl(target, mode: LaunchMode.externalApplication);
+    } catch (error) {
+      debugPrint('Supplier link unavailable (${error.runtimeType}).');
     }
   }
 
@@ -846,31 +857,6 @@ class _TopIconContainer extends StatelessWidget {
   }
 }
 
-class _WishlistButton extends StatelessWidget {
-  const _WishlistButton({required this.isLoading, required this.isLiked, required this.shadow});
-
-  final bool isLoading;
-  final bool isLiked;
-  final List<BoxShadow> shadow;
-
-  @override
-  Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(color: colorWhite, borderRadius: BorderRadius.circular(12.r), boxShadow: shadow),
-      child: Padding(
-        padding: EdgeInsets.all(10.w),
-        child: isLoading
-            ? const AppLoader.small(accentColor: color010103)
-            : Icon(
-                isLiked ? Icons.favorite : Icons.favorite_border,
-                size: 24.sp,
-                color: isLiked ? Colors.red : color010103,
-              ),
-      ),
-    );
-  }
-}
-
 class _CompanyPill extends StatelessWidget {
   const _CompanyPill({required this.state, required this.shadow});
 
@@ -946,10 +932,11 @@ class _BottomCompanyInfo extends StatelessWidget {
               ),
             ),
           ),
-        if (company.facebookUrl != null && company.facebookUrl!.isNotEmpty)
+        if (webUri(company.facebookUrl, allowBareDomain: true) != null)
           _SocialButton(
             onTap: () {
-              final uri = Uri.parse(company.facebookUrl!);
+              final uri = webUri(company.facebookUrl, allowBareDomain: true);
+              if (uri == null) return;
               openSocialApp(appUri: uri, webUri: uri);
             },
             decoration: socialIconDecoration,
@@ -958,10 +945,11 @@ class _BottomCompanyInfo extends StatelessWidget {
               child: SvgPicture.asset(SVGImages.icFacebook, width: 20.w),
             ),
           ),
-        if (company.instagramUrl != null && company.instagramUrl!.isNotEmpty)
+        if (webUri(company.instagramUrl, allowBareDomain: true) != null)
           _SocialButton(
             onTap: () {
-              final uri = Uri.parse(company.instagramUrl!);
+              final uri = webUri(company.instagramUrl, allowBareDomain: true);
+              if (uri == null) return;
               openSocialApp(appUri: uri, webUri: uri);
             },
             decoration: socialIconDecoration,
@@ -970,10 +958,11 @@ class _BottomCompanyInfo extends StatelessWidget {
               child: Image.asset(PNGImages.imgInstagram, width: 20.w),
             ),
           ),
-        if (company.twitterUrl != null && company.twitterUrl!.isNotEmpty)
+        if (webUri(company.twitterUrl, allowBareDomain: true) != null)
           _SocialButton(
             onTap: () {
-              final uri = Uri.parse(company.twitterUrl!);
+              final uri = webUri(company.twitterUrl, allowBareDomain: true);
+              if (uri == null) return;
               openSocialApp(appUri: uri, webUri: uri);
             },
             decoration: socialIconDecoration,
@@ -982,10 +971,11 @@ class _BottomCompanyInfo extends StatelessWidget {
               child: Icon(Icons.alternate_email, size: 20.w, color: colorBlack),
             ),
           ),
-        if (company.youtubeUrl != null && company.youtubeUrl!.isNotEmpty)
+        if (webUri(company.youtubeUrl, allowBareDomain: true) != null)
           _SocialButton(
             onTap: () {
-              final uri = Uri.parse(company.youtubeUrl!);
+              final uri = webUri(company.youtubeUrl, allowBareDomain: true);
+              if (uri == null) return;
               openSocialApp(appUri: uri, webUri: uri);
             },
             decoration: socialIconDecoration,
@@ -994,10 +984,11 @@ class _BottomCompanyInfo extends StatelessWidget {
               child: Icon(Icons.play_circle_fill, size: 20.w, color: Colors.red),
             ),
           ),
-        if (company.linkedinUrl != null && company.linkedinUrl!.isNotEmpty)
+        if (webUri(company.linkedinUrl, allowBareDomain: true) != null)
           _SocialButton(
             onTap: () {
-              final uri = Uri.parse(company.linkedinUrl!);
+              final uri = webUri(company.linkedinUrl, allowBareDomain: true);
+              if (uri == null) return;
               openSocialApp(appUri: uri, webUri: uri);
             },
             decoration: socialIconDecoration,

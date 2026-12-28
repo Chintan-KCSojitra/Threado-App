@@ -15,7 +15,7 @@ import 'package:thredo/view/login/cubit/login_cubit.dart';
 import 'package:thredo/view/login/cubit/login_state.dart';
 import 'package:thredo/view/otpVerification/otp_verification_screen.dart';
 import 'package:thredo/view/profile/legal_document_screen.dart';
-import 'package:thredo/widget/app_cached_image.dart';
+import 'package:thredo/widget/auth_header_image.dart';
 import 'package:thredo/widget/common_button.dart';
 import 'package:thredo/widget/common_widgets.dart';
 import 'package:thredo/widget/edit_text_widget.dart';
@@ -44,17 +44,7 @@ class _LoginScreenState extends BaseStatefulWidgetState<_LoginView> with TickerP
   late final AnimationController _scrollController;
   late final Animation<double> _logoFloatAnimation;
 
-  /// Fallback local assets used when the API hasn't returned data yet.
-  static const List<String> _fallbackImages = [
-    PNGImages.imgThread1,
-    PNGImages.imgThread1,
-    PNGImages.imgThread3,
-    PNGImages.imgThread4,
-    PNGImages.imgThread5,
-    PNGImages.imgThread6,
-  ];
-
-  List<String> get _headerImages => HeaderImagesStore.hasData ? HeaderImagesStore.urls : _fallbackImages;
+  List<String> get _headerImages => HeaderImagesStore.displayImages;
 
   @override
   void initState() {
@@ -86,8 +76,8 @@ class _LoginScreenState extends BaseStatefulWidgetState<_LoginView> with TickerP
     final l10n = AppLocalizations.of(context);
     return BlocListener<LoginCubit, LoginState>(
       listener: (context, state) {
-        if (state is SuccessState) {
-          navigate(enterPage: OtpVerificationScreen(phoneNumber: cubit.mobileNumberController.text.trim()));
+        if (state is SuccessState && ModalRoute.of(context)?.isCurrent == true) {
+          navigate(enterPage: OtpVerificationScreen(phoneNumber: state.phoneNumber));
         }
       },
       child: LayoutBuilder(
@@ -117,8 +107,8 @@ class _LoginScreenState extends BaseStatefulWidgetState<_LoginView> with TickerP
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              ..._headerImages.map((img) => _buildHeaderImage(img, 120.w, 160.h, 12.w)),
-                              ..._headerImages.map((img) => _buildHeaderImage(img, 120.w, 160.h, 12.w)),
+                              ..._headerImages.map((img) => AuthHeaderImage(source: img, height: 160.h)),
+                              ..._headerImages.map((img) => AuthHeaderImage(source: img, height: 160.h)),
                             ],
                           ),
                           builder: (_, cachedRow) {
@@ -270,7 +260,8 @@ class _LoginScreenState extends BaseStatefulWidgetState<_LoginView> with TickerP
                                           textInputType: TextInputType.number,
                                           maxLength: 10,
                                           textInputAction: TextInputAction.done,
-                                          hint: '987 456 1190',
+                                          hint: 'XXX XXX XXXX',
+                                          hintColor: colorBlack.withValues(alpha: 0.25),
                                           controller: cubit.mobileNumberController,
                                           prefixIconName: SVGImages.icCall,
                                           inputFormatters: [
@@ -405,29 +396,6 @@ class _LoginScreenState extends BaseStatefulWidgetState<_LoginView> with TickerP
       child: TextWidget(
         text: label,
         textStyle: BaseTextStyle.text500.copyWith(fontSize: 11.sp, color: color09064A),
-      ),
-    );
-  }
-
-  Widget _buildHeaderImage(String imagePath, double width, double height, double spacing) {
-    final isNetwork = imagePath.startsWith('http');
-    return Container(
-      width: width,
-      height: height,
-      margin: EdgeInsets.only(right: spacing),
-      decoration: BoxDecoration(borderRadius: BorderRadius.circular(16.r), color: colorF2F2F2),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(16.r),
-        child: isNetwork
-            ? AppCachedImage(
-                imageUrl: imagePath,
-                fit: BoxFit.cover,
-                width: width,
-                height: height,
-                placeholderColor: colorF2F2F2,
-                errorWidget: Container(color: colorE6E6E6),
-              )
-            : Image.asset(imagePath, fit: BoxFit.cover),
       ),
     );
   }

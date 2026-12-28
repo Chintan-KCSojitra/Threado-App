@@ -42,7 +42,7 @@ val hasReleaseSigning = if (keystorePropertiesFile.exists()) {
 }
 
 android {
-    namespace = "com.app.thredo"
+    namespace = "com.app.threado"
     compileSdk = 37
     ndkVersion = "28.2.13676358"
 
@@ -99,27 +99,31 @@ gradle.taskGraph.whenReady {
     }
     if (hasReleaseTask && !hasReleaseSigning) {
         val keystorePath = keystoreProperties.getProperty("storeFile")
-        val errorMsg = if (keystorePropertiesFile.exists() && !keystorePath.isNullOrBlank() && !rootProject.file(keystorePath).exists()) {
-            "Specified keystore file '${rootProject.file(keystorePath).absolutePath}' does not exist!"
-        } else {
-            "Missing or incomplete android/key.properties configuration!"
-        }
+        val errorMsg =
+            if (keystorePropertiesFile.exists() && !keystorePath.isNullOrBlank() && !rootProject.file(
+                    keystorePath
+                ).exists()
+            ) {
+                "Specified keystore file '${rootProject.file(keystorePath).absolutePath}' does not exist!"
+            } else {
+                "Missing or incomplete android/key.properties configuration!"
+            }
         throw GradleException(
             "\n=========================================================================\n" +
-            "RELEASE BUILD ERROR: $errorMsg\n" +
-            "-------------------------------------------------------------------------\n" +
-            "To build a release APK or App Bundle, you must provide a valid release keystore and android/key.properties.\n" +
-            "\n" +
-            "1. Copy 'android/key.properties.example' to 'android/key.properties'.\n" +
-            "2. Ensure your .jks keystore file exists at the path specified in storeFile.\n" +
-            "3. Fill in the required properties in android/key.properties:\n" +
-            "   - storePassword=<your-keystore-password>\n" +
-            "   - keyPassword=<your-key-password>\n" +
-            "   - keyAlias=<your-key-alias>\n" +
-            "   - storeFile=<path-to-upload-keystore.jks>\n" +
-            "\n" +
-            "For instructions on generating a release keystore, see android/key.properties.example.\n" +
-            "=========================================================================\n"
+                    "RELEASE BUILD ERROR: $errorMsg\n" +
+                    "-------------------------------------------------------------------------\n" +
+                    "To build a release APK or App Bundle, you must provide a valid release keystore and android/key.properties.\n" +
+                    "\n" +
+                    "1. Copy 'android/key.properties.example' to 'android/key.properties'.\n" +
+                    "2. Ensure your .jks keystore file exists at the path specified in storeFile.\n" +
+                    "3. Fill in the required properties in android/key.properties:\n" +
+                    "   - storePassword=<your-keystore-password>\n" +
+                    "   - keyPassword=<your-key-password>\n" +
+                    "   - keyAlias=<your-key-alias>\n" +
+                    "   - storeFile=<path-to-upload-keystore.jks>\n" +
+                    "\n" +
+                    "For instructions on generating a release keystore, see android/key.properties.example.\n" +
+                    "=========================================================================\n"
         )
     }
 }

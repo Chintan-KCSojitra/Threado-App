@@ -1,14 +1,25 @@
+import '../utils/numeric_value.dart';
+import '../utils/web_uri.dart';
+import 'list_page.dart';
+import 'shade_card_response.dart';
+
+export 'shade_card_response.dart';
+
 class CompanyListResponse {
   CompanyListResponse({this.success, this.message, this.data, this.pagination});
 
   CompanyListResponse.fromJson(dynamic json) {
     if (json is! Map) return;
-    success = json['success'] as bool?;
-    message = json['message'] as String?;
+    success = json['success'] is bool
+        ? json['success'] as bool
+        : (json['success']?.toString().toLowerCase() == 'true'
+              ? true
+              : (json['success']?.toString().toLowerCase() == 'false' ? false : null));
+    message = json['message']?.toString();
     if (json['data'] is List) {
       data = [];
       for (final v in (json['data'] as List)) {
-        if (v != null) {
+        if (v is Map) {
           data?.add(CompanyListData.fromJson(v));
         }
       }
@@ -44,12 +55,23 @@ class Pagination {
   Pagination({this.page, this.perPage, this.total, this.totalPages, this.hasNext, this.hasPrev});
 
   Pagination.fromJson(dynamic json) {
-    page = json['page'];
-    perPage = json['per_page'];
-    total = json['total'];
-    totalPages = json['total_pages'];
-    hasNext = json['has_next'];
-    hasPrev = json['has_prev'];
+    if (json is! Map) return;
+    page = json['page'] is num ? json['page'] as num : num.tryParse(json['page']?.toString() ?? '');
+    perPage = json['per_page'] is num ? json['per_page'] as num : num.tryParse(json['per_page']?.toString() ?? '');
+    total = json['total'] is num ? json['total'] as num : num.tryParse(json['total']?.toString() ?? '');
+    totalPages = json['total_pages'] is num
+        ? json['total_pages'] as num
+        : num.tryParse(json['total_pages']?.toString() ?? '');
+    hasNext = json['has_next'] is bool
+        ? json['has_next'] as bool
+        : (json['has_next']?.toString().toLowerCase() == 'true'
+              ? true
+              : (json['has_next']?.toString().toLowerCase() == 'false' ? false : null));
+    hasPrev = json['has_prev'] is bool
+        ? json['has_prev'] as bool
+        : (json['has_prev']?.toString().toLowerCase() == 'true'
+              ? true
+              : (json['has_prev']?.toString().toLowerCase() == 'false' ? false : null));
   }
   num? page;
   num? perPage;
@@ -102,6 +124,7 @@ class CompanyListData {
     this.whatsappNumber,
     this.shadeCardEnabled,
     this.shadeCards,
+    this.shadeCardGroups,
     this.averageRating,
     this.reviewCount,
     this.userReview,
@@ -110,43 +133,64 @@ class CompanyListData {
   });
 
   CompanyListData.fromJson(dynamic json) {
-    id = json['id'];
-    name = json['name'];
-    description = json['description'];
-    logoUrl = json['logo_url'];
+    if (json is! Map) return;
+    id = recordId(json['id']);
+    name = json['name']?.toString();
+    description = json['description']?.toString();
+    logoUrl = json['logo_url']?.toString();
     bannerUrl = json['banner_url'];
-    address = json['address'];
-    city = json['city'];
-    state = json['state'];
-    country = json['country'];
-    pincode = json['pincode'];
-    email = json['email'];
-    phone = json['phone'];
-    website = json['website'];
-    isActive = json['is_active'];
-    instagramUrl = json['instagram_url'];
-    facebookUrl = json['facebook_url'];
-    twitterUrl = json['twitter_url'];
-    youtubeUrl = json['youtube_url'];
-    linkedinUrl = json['linkedin_url'];
-    whatsappNumber = json['whatsapp_number'];
-    shadeCardEnabled = json['shade_card_enabled'];
-    if (json['shade_cards'] != null) {
+    address = json['address']?.toString();
+    city = json['city']?.toString();
+    state = json['state']?.toString();
+    country = json['country']?.toString();
+    pincode = json['pincode']?.toString();
+    email = json['email']?.toString();
+    phone = json['phone']?.toString();
+    website = supplierLink(json['website']);
+    isActive = json['is_active'] is bool
+        ? json['is_active'] as bool
+        : (json['is_active']?.toString().toLowerCase() == 'true'
+              ? true
+              : (json['is_active']?.toString().toLowerCase() == 'false' ? false : null));
+    instagramUrl = supplierLink(json['instagram_url']);
+    facebookUrl = supplierLink(json['facebook_url']);
+    twitterUrl = supplierLink(json['twitter_url']);
+    youtubeUrl = supplierLink(json['youtube_url']);
+    linkedinUrl = supplierLink(json['linkedin_url']);
+    whatsappNumber = json['whatsapp_number']?.toString();
+    shadeCardEnabled = json['shade_card_enabled'] is bool
+        ? json['shade_card_enabled'] as bool
+        : (json['shade_card_enabled']?.toString().toLowerCase() == 'true'
+              ? true
+              : (json['shade_card_enabled']?.toString().toLowerCase() == 'false' ? false : null));
+    if (json['shade_cards'] is List) {
       shadeCards = [];
-      json['shade_cards'].forEach((v) {
-        shadeCards?.add(ShadeCards.fromJson(v));
-      });
+      for (final v in (json['shade_cards'] as List)) {
+        if (v is Map) {
+          shadeCards?.add(ShadeCards.fromJson(v));
+        }
+      }
     }
-    averageRating = json['average_rating'];
-    reviewCount = json['review_count'];
-    userReview = json['user_review'] != null ? CompanyReview.fromJson(json['user_review']) : null;
-    if (json['reviews'] != null) {
+    if (json['shade_card_groups'] is List) {
+      shadeCardGroups = [];
+      for (final v in (json['shade_card_groups'] as List)) {
+        if (v is Map) {
+          shadeCardGroups?.add(CompanyShadeCardGroup.fromJson(v));
+        }
+      }
+    }
+    averageRating = finiteNumber(json['average_rating'], min: 0, max: 5);
+    reviewCount = nonNegativeCount(json['review_count']);
+    userReview = json['user_review'] is Map ? CompanyReview.fromJson(json['user_review']) : null;
+    if (json['reviews'] is List) {
       reviews = [];
-      json['reviews'].forEach((v) {
-        reviews?.add(CompanyReview.fromJson(v));
-      });
+      for (final v in (json['reviews'] as List)) {
+        if (v is Map) {
+          reviews?.add(CompanyReview.fromJson(v));
+        }
+      }
     }
-    createdAt = json['created_at'];
+    createdAt = json['created_at']?.toString();
   }
   String? id;
   String? name;
@@ -160,21 +204,27 @@ class CompanyListData {
   String? pincode;
   String? email;
   String? phone;
-  dynamic website;
+  String? website;
   bool? isActive;
   String? instagramUrl;
   String? facebookUrl;
-  dynamic twitterUrl;
+  String? twitterUrl;
   String? youtubeUrl;
-  dynamic linkedinUrl;
+  String? linkedinUrl;
   String? whatsappNumber;
   bool? shadeCardEnabled;
   List<ShadeCards>? shadeCards;
+  List<CompanyShadeCardGroup>? shadeCardGroups;
   num? averageRating;
   num? reviewCount;
+
+  num? get displayRating => finiteNumber(averageRating, min: 0, max: 5);
+  int? get displayReviewCount => nonNegativeCount(reviewCount);
   CompanyReview? userReview;
   List<CompanyReview>? reviews;
   String? createdAt;
+
+  bool get canOpenShadeCards => shadeCardEnabled == true && recordId(id) != null;
 
   bool get hasUserReviewed => userReview != null;
 
@@ -186,28 +236,6 @@ class CompanyListData {
       return bDate.compareTo(aDate);
     });
     return list;
-  }
-
-  CompanyListData withSubmittedReview({required int rating, required String reviewText}) {
-    final newReview = CompanyReview(
-      companyId: id,
-      rating: rating,
-      reviewText: reviewText,
-      createdAt: DateTime.now().toUtc().toIso8601String(),
-      isApproved: true,
-    );
-    final existing = reviews ?? [];
-    final previousCount = reviewCount ?? existing.length;
-    final newCount = previousCount + 1;
-    final previousTotal = (averageRating ?? 0) * previousCount;
-    final newAverage = newCount > 0 ? (previousTotal + rating) / newCount : rating.toDouble();
-
-    return copyWith(
-      userReview: newReview,
-      reviews: [newReview, ...existing],
-      reviewCount: newCount,
-      averageRating: newAverage,
-    );
   }
 
   CompanyListData copyWith({
@@ -223,16 +251,17 @@ class CompanyListData {
     String? pincode,
     String? email,
     String? phone,
-    dynamic website,
+    String? website,
     bool? isActive,
     String? instagramUrl,
     String? facebookUrl,
-    dynamic twitterUrl,
+    String? twitterUrl,
     String? youtubeUrl,
-    dynamic linkedinUrl,
+    String? linkedinUrl,
     String? whatsappNumber,
     bool? shadeCardEnabled,
     List<ShadeCards>? shadeCards,
+    List<CompanyShadeCardGroup>? shadeCardGroups,
     num? averageRating,
     num? reviewCount,
     CompanyReview? userReview,
@@ -261,6 +290,7 @@ class CompanyListData {
     whatsappNumber: whatsappNumber ?? this.whatsappNumber,
     shadeCardEnabled: shadeCardEnabled ?? this.shadeCardEnabled,
     shadeCards: shadeCards ?? this.shadeCards,
+    shadeCardGroups: shadeCardGroups ?? this.shadeCardGroups,
     averageRating: averageRating ?? this.averageRating,
     reviewCount: reviewCount ?? this.reviewCount,
     userReview: userReview ?? this.userReview,
@@ -293,6 +323,9 @@ class CompanyListData {
     if (shadeCards != null) {
       map['shade_cards'] = shadeCards?.map((v) => v.toJson()).toList();
     }
+    if (shadeCardGroups != null) {
+      map['shade_card_groups'] = shadeCardGroups?.map((v) => v.toJson()).toList();
+    }
     map['average_rating'] = averageRating;
     map['review_count'] = reviewCount;
     if (userReview != null) {
@@ -321,22 +354,25 @@ class CompanyReview {
   });
 
   CompanyReview.fromJson(dynamic json) {
-    id = json['id'];
-    companyId = json['company_id'];
-    userId = json['user_id'];
-    rating = json['rating'];
-    reviewText = json['review_text'];
-    isApproved = json['is_approved'];
-    helpfulCount = json['helpful_count'];
-    createdAt = json['created_at'];
-    updatedAt = json['updated_at'];
-    user = json['user'] != null ? ReviewUser.fromJson(json['user']) : null;
+    if (json is! Map) return;
+    id = json['id']?.toString();
+    companyId = json['company_id']?.toString();
+    userId = json['user_id']?.toString();
+    rating = finiteNumber(json['rating'], min: 1, max: 5);
+    reviewText = json['review_text']?.toString();
+    isApproved = json['is_approved'] is bool ? json['is_approved'] as bool : null;
+    helpfulCount = nonNegativeCount(json['helpful_count']);
+    createdAt = json['created_at']?.toString();
+    updatedAt = json['updated_at']?.toString();
+    user = json['user'] is Map ? ReviewUser.fromJson(json['user']) : null;
   }
 
   String? id;
   String? companyId;
   String? userId;
   num? rating;
+
+  num? get displayRating => finiteNumber(rating, min: 1, max: 5);
   String? reviewText;
   bool? isApproved;
   num? helpfulCount;
@@ -363,79 +399,27 @@ class CompanyReview {
 }
 
 class ReviewUser {
-  ReviewUser({this.id, this.name, this.email, this.phone, this.role, this.isActive, this.avatarUrl, this.createdAt});
+  ReviewUser({this.id, String? name}) : name = _publicLabel(name);
 
-  ReviewUser.fromJson(dynamic json) {
-    id = json['id'];
-    name = json['name'];
-    email = json['email'];
-    phone = json['phone'];
-    role = json['role'];
-    isActive = json['is_active'];
-    avatarUrl = json['avatar_url'];
-    createdAt = json['created_at'];
+  ReviewUser.fromJson(dynamic json)
+    : id = json is Map ? json['id']?.toString() : null,
+      name = json is Map ? _publicLabel(json['name']) : null;
+
+  final String? id;
+  final String? name;
+
+  // The same public projection is used for compact and expanded reviews.
+  // Do not retain contact fields or substitute them for an absent alias.
+  static String? _publicLabel(dynamic value) {
+    if (value is! String) return null;
+    final label = value.trim();
+    if (label.isEmpty || label.contains('@') || RegExp(r'\p{Nd}', unicode: true).allMatches(label).length >= 7) {
+      return null;
+    }
+    return label;
   }
 
-  String? id;
-  String? name;
-  String? email;
-  String? phone;
-  String? role;
-  bool? isActive;
-  String? avatarUrl;
-  String? createdAt;
+  String? get displayName => name;
 
-  String get displayName {
-    final trimmedName = (name ?? '').trim();
-    if (trimmedName.isNotEmpty) return trimmedName;
-    final trimmedPhone = (phone ?? '').trim();
-    if (trimmedPhone.isNotEmpty) return trimmedPhone;
-    return 'User';
-  }
-
-  Map<String, dynamic> toJson() {
-    final map = <String, dynamic>{};
-    map['id'] = id;
-    map['name'] = name;
-    map['email'] = email;
-    map['phone'] = phone;
-    map['role'] = role;
-    map['is_active'] = isActive;
-    map['avatar_url'] = avatarUrl;
-    map['created_at'] = createdAt;
-    return map;
-  }
-}
-
-class ShadeCards {
-  ShadeCards({this.id, this.companyId, this.imageUrl, this.name, this.createdAt});
-
-  ShadeCards.fromJson(dynamic json) {
-    id = json['id'];
-    companyId = json['company_id'];
-    imageUrl = json['image_url'];
-    name = json['name'];
-    createdAt = json['created_at'];
-  }
-  String? id;
-  String? companyId;
-  String? imageUrl;
-  dynamic name;
-  String? createdAt;
-  ShadeCards copyWith({String? id, String? companyId, String? imageUrl, dynamic name, String? createdAt}) => ShadeCards(
-    id: id ?? this.id,
-    companyId: companyId ?? this.companyId,
-    imageUrl: imageUrl ?? this.imageUrl,
-    name: name ?? this.name,
-    createdAt: createdAt ?? this.createdAt,
-  );
-  Map<String, dynamic> toJson() {
-    final map = <String, dynamic>{};
-    map['id'] = id;
-    map['company_id'] = companyId;
-    map['image_url'] = imageUrl;
-    map['name'] = name;
-    map['created_at'] = createdAt;
-    return map;
-  }
+  Map<String, dynamic> toJson() => {'id': id, 'name': name};
 }

@@ -3,12 +3,14 @@ class CategoryListResponse {
 
   CategoryListResponse.fromJson(dynamic json) {
     if (json is! Map) return;
-    success = json['success'] as bool?;
-    message = json['message'] as String?;
+    success = json['success'] is bool
+        ? json['success'] as bool
+        : (json['success']?.toString().toLowerCase() == 'true' ? true : null);
+    message = json['message']?.toString();
     if (json['data'] is List) {
       data = [];
       for (final v in (json['data'] as List)) {
-        if (v != null) {
+        if (v is Map) {
           data?.add(CategoryData.fromJson(v));
         }
       }
@@ -45,12 +47,18 @@ class Pagination {
 
   Pagination.fromJson(dynamic json) {
     if (json is! Map) return;
-    page = json['page'] as num?;
-    perPage = json['per_page'] as num?;
-    total = json['total'] as num?;
-    totalPages = json['total_pages'] as num?;
-    hasNext = json['has_next'] as bool?;
-    hasPrev = json['has_prev'] as bool?;
+    page = json['page'] is num ? json['page'] as num : num.tryParse(json['page']?.toString() ?? '');
+    perPage = json['per_page'] is num ? json['per_page'] as num : num.tryParse(json['per_page']?.toString() ?? '');
+    total = json['total'] is num ? json['total'] as num : num.tryParse(json['total']?.toString() ?? '');
+    totalPages = json['total_pages'] is num
+        ? json['total_pages'] as num
+        : num.tryParse(json['total_pages']?.toString() ?? '');
+    hasNext = json['has_next'] is bool
+        ? json['has_next'] as bool
+        : (json['has_next']?.toString().toLowerCase() == 'true' ? true : null);
+    hasPrev = json['has_prev'] is bool
+        ? json['has_prev'] as bool
+        : (json['has_prev']?.toString().toLowerCase() == 'true' ? true : null);
   }
   num? page;
   num? perPage;

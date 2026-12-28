@@ -4,8 +4,8 @@ import 'package:thredo/model/category_list_response.dart';
 import 'package:thredo/model/color_list_response.dart';
 import 'package:thredo/model/company_list_response.dart';
 import 'package:thredo/model/materials_list_response.dart';
+import 'package:thredo/model/product_filters.dart';
 import 'package:thredo/model/product_list_response.dart';
-import 'package:thredo/widget/product_filter_bottom_sheet.dart';
 
 abstract class HomeState {
   const HomeState();
@@ -19,10 +19,7 @@ class HomeStateData extends HomeState {
     this.companies = const [],
     this.colors = const [],
     this.materials = const [],
-    this.wishlistedProductIds = const <String>{},
-    this.selectedCompanyId,
-    this.selectedColorId,
-    this.selectedMaterialId,
+    this.filters = noProductFilters,
     this.isInitialLoading = false,
     this.isCategoriesLoading = false,
     this.isLoadingMore = false,
@@ -40,11 +37,8 @@ class HomeStateData extends HomeState {
   final List<CompanyListData> companies;
   final List<ColorListData> colors;
   final List<MaterialsData> materials;
-  final Set<String> wishlistedProductIds;
 
-  final String? selectedCompanyId;
-  final String? selectedColorId;
-  final String? selectedMaterialId;
+  final ProductFilters filters;
 
   final bool isInitialLoading;
   final bool isCategoriesLoading;
@@ -58,26 +52,14 @@ class HomeStateData extends HomeState {
 
   bool get isSearching => searchQuery.trim().isNotEmpty;
 
-  bool get hasActiveFilters =>
-      (selectedCompanyId != null && selectedCompanyId!.isNotEmpty) ||
-      (selectedColorId != null && selectedColorId!.isNotEmpty) ||
-      (selectedMaterialId != null && selectedMaterialId!.isNotEmpty);
-
-  int get activeFilterCount {
-    var count = 0;
-    if (selectedCompanyId != null && selectedCompanyId!.isNotEmpty) count++;
-    if (selectedColorId != null && selectedColorId!.isNotEmpty) count++;
-    if (selectedMaterialId != null && selectedMaterialId!.isNotEmpty) count++;
-    return count;
-  }
+  bool get hasActiveFilters => filters != noProductFilters;
+  int get activeFilterCount => filters.count;
 
   ProductFilterSheetState get filterSheetState => ProductFilterSheetState(
     companies: companies,
     colors: colors,
     materials: materials,
-    selectedCompanyId: selectedCompanyId,
-    selectedColorId: selectedColorId,
-    selectedMaterialId: selectedMaterialId,
+    filters: filters,
     isFiltersLoading: isFiltersLoading,
     filtersLoaded: filtersLoaded,
     filtersLoadError: filtersLoadError,
@@ -90,10 +72,7 @@ class HomeStateData extends HomeState {
     List<CompanyListData>? companies,
     List<ColorListData>? colors,
     List<MaterialsData>? materials,
-    Set<String>? wishlistedProductIds,
-    String? selectedCompanyId,
-    String? selectedColorId,
-    String? selectedMaterialId,
+    ProductFilters? filters,
     bool? isInitialLoading,
     bool? isCategoriesLoading,
     bool? isLoadingMore,
@@ -105,7 +84,6 @@ class HomeStateData extends HomeState {
     String? errorMessage,
     String? searchQuery,
     bool clearErrorMessage = false,
-    bool clearFilterSelections = false,
   }) {
     return HomeStateData(
       products: products ?? this.products,
@@ -114,10 +92,7 @@ class HomeStateData extends HomeState {
       companies: companies ?? this.companies,
       colors: colors ?? this.colors,
       materials: materials ?? this.materials,
-      wishlistedProductIds: wishlistedProductIds ?? this.wishlistedProductIds,
-      selectedCompanyId: clearFilterSelections ? null : (selectedCompanyId ?? this.selectedCompanyId),
-      selectedColorId: clearFilterSelections ? null : (selectedColorId ?? this.selectedColorId),
-      selectedMaterialId: clearFilterSelections ? null : (selectedMaterialId ?? this.selectedMaterialId),
+      filters: filters ?? this.filters,
       isInitialLoading: isInitialLoading ?? this.isInitialLoading,
       isCategoriesLoading: isCategoriesLoading ?? this.isCategoriesLoading,
       isLoadingMore: isLoadingMore ?? this.isLoadingMore,
@@ -140,10 +115,7 @@ class HomeStateData extends HomeState {
         listEquals(other.companies, companies) &&
         listEquals(other.colors, colors) &&
         listEquals(other.materials, materials) &&
-        setEquals(other.wishlistedProductIds, wishlistedProductIds) &&
-        other.selectedCompanyId == selectedCompanyId &&
-        other.selectedColorId == selectedColorId &&
-        other.selectedMaterialId == selectedMaterialId &&
+        other.filters == filters &&
         other.isInitialLoading == isInitialLoading &&
         other.isCategoriesLoading == isCategoriesLoading &&
         other.isLoadingMore == isLoadingMore &&
@@ -163,10 +135,7 @@ class HomeStateData extends HomeState {
     Object.hashAll(companies),
     Object.hashAll(colors),
     Object.hashAll(materials),
-    Object.hashAll(wishlistedProductIds),
-    selectedCompanyId,
-    selectedColorId,
-    selectedMaterialId,
+    filters,
     isInitialLoading,
     isCategoriesLoading,
     isLoadingMore,

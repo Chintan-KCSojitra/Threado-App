@@ -252,6 +252,12 @@ abstract class AppLocalizations {
   /// **'Categories'**
   String get navCategories;
 
+  /// No description provided for @navShadeCard.
+  ///
+  /// In en, this message translates to:
+  /// **'Shade Cards'**
+  String get navShadeCard;
+
   /// No description provided for @navCompany.
   ///
   /// In en, this message translates to:
@@ -701,6 +707,48 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{count} matching thread{count, plural, one{} other{s}} found'**
   String matchResultsTitle(int count);
+
+  /// No description provided for @appUpdateTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Update Available'**
+  String get appUpdateTitle;
+
+  /// No description provided for @appUpdateMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'A new version of Threado is available with performance improvements and new features. Please update to enjoy the latest experience.'**
+  String get appUpdateMessage;
+
+  /// No description provided for @currentVersion.
+  ///
+  /// In en, this message translates to:
+  /// **'Current'**
+  String get currentVersion;
+
+  /// No description provided for @latestVersion.
+  ///
+  /// In en, this message translates to:
+  /// **'Latest'**
+  String get latestVersion;
+
+  /// No description provided for @updateNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Update Now'**
+  String get updateNow;
+
+  /// No description provided for @later.
+  ///
+  /// In en, this message translates to:
+  /// **'Later'**
+  String get later;
+
+  /// No description provided for @couldNotOpenStore.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open app store. Please update manually.'**
+  String get couldNotOpenStore;
 }
 
 class _AppLocalizationsDelegate

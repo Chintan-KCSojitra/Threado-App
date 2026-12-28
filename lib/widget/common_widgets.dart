@@ -6,7 +6,7 @@ import 'package:thredo/widget/profile_image_widget.dart';
 import 'package:toastification/toastification.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../../widget/text_widget.dart';
+import 'text_widget.dart';
 import '../res/color.dart';
 import '../res/strings.dart';
 import '../res/style.dart';
@@ -32,14 +32,9 @@ Widget buildBackArrow({String color = 'white'}) {
 }
 
 /* error & success*/
-showMessage({String? message, String? type = 'error'}) {
+void showMessage({String? message, String? type = 'error'}) {
   toastification.show(
-    title: TextWidget(
-      text: message ?? '',
-      fontSize: 12.sp,
-      fontWeight: FontWeight.w600,
-      maxLines: 3,
-    ),
+    title: TextWidget(text: message ?? '', fontSize: 12.sp, fontWeight: FontWeight.w600, maxLines: 3),
     type: type == 'success' ? ToastificationType.success : ToastificationType.error,
     style: ToastificationStyle.flat,
     autoCloseDuration: const Duration(seconds: 2),
@@ -51,7 +46,7 @@ showMessage({String? message, String? type = 'error'}) {
     backgroundColor: type == 'success' ? Colors.green : Colors.red,
     foregroundColor: Colors.white,
     showProgressBar: false,
-    closeButtonShowType: CloseButtonShowType.onHover,
+    closeButton: const ToastCloseButton(showType: CloseButtonShowType.onHover),
     closeOnClick: true,
     pauseOnHover: true,
     dragToClose: true,
@@ -394,11 +389,7 @@ Widget circleUserListWidget({
                     child: Container(
                       decoration: BoxDecoration(
                         boxShadow: [
-                          BoxShadow(
-                            color: Colors.grey.withValues(alpha: 0.4),
-                            spreadRadius: 0.4,
-                            blurRadius: 10,
-                          ),
+                          BoxShadow(color: Colors.grey.withValues(alpha: 0.4), spreadRadius: 0.4, blurRadius: 10),
                         ],
                       ),
                       child: ClipRRect(
@@ -425,11 +416,7 @@ Widget circleUserListWidget({
                 child: Container(
                   decoration: BoxDecoration(
                     boxShadow: [
-                      BoxShadow(
-                        color: Colors.grey.withValues(alpha: 0.4),
-                        spreadRadius: 0.4,
-                        blurRadius: 10,
-                      ),
+                      BoxShadow(color: Colors.grey.withValues(alpha: 0.4), spreadRadius: 0.4, blurRadius: 10),
                     ],
                   ),
                   child: ClipRRect(
@@ -441,10 +428,7 @@ Widget circleUserListWidget({
                       child: Center(
                         child: TextWidget(
                           text: '$count$strPlus',
-                          textStyle: BaseTextStyle.text600.copyWith(
-                            color: colorWhite,
-                            fontSize: 8.sp,
-                          ),
+                          textStyle: BaseTextStyle.text600.copyWith(color: colorWhite, fontSize: 8.sp),
                           textAlign: TextAlign.center,
                         ),
                       ),

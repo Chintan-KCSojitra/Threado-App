@@ -8,6 +8,7 @@ import 'package:infinite_scroll_pagination/infinite_scroll_pagination.dart';
 import 'package:shimmer/shimmer.dart';
 import 'package:thredo/base/base_stateful_widget_state.dart';
 import 'package:thredo/l10n/app_localizations.dart';
+import 'package:thredo/localization/feedback_labels.dart';
 import 'package:thredo/model/company_list_response.dart';
 import 'package:thredo/res/color.dart';
 import 'package:thredo/res/image.dart';
@@ -15,6 +16,7 @@ import 'package:thredo/res/style.dart';
 import 'package:thredo/utils/navigation_utils.dart';
 import 'package:thredo/view/company/company_profile_screen.dart';
 import 'package:thredo/view/company/cubit/company_cubit.dart';
+import 'package:thredo/view/company/cubit/company_paging.dart';
 import 'package:thredo/widget/app_cached_image.dart';
 import 'package:thredo/widget/app_loader.dart';
 import 'package:thredo/widget/edit_text_widget.dart';
@@ -31,50 +33,39 @@ class _CompanyScreenState extends BaseStatefulWidgetState<CompanyScreen> {
   final TextEditingController _searchController = TextEditingController();
   Timer? _searchDebounce;
   late final CompanyCubit _companyCubit;
-  late final PagingController<int, CompanyListData> _pagingController;
+  late final CompanyPaging<CompanyListData> _paging;
+  bool _searchPending = false;
 
   @override
   void initState() {
     super.initState();
     _companyCubit = CompanyCubit();
-    _pagingController = PagingController<int, CompanyListData>(
-      getNextPageKey: (state) {
-        final pages = state.pages;
-        if (pages == null || pages.isEmpty) return 1;
-        final last = pages.last;
-        if (last.length < CompanyCubit.pageSize) return null;
-        return pages.fold<int>(1, (total, page) => total + page.length);
-      },
-      fetchPage: (pageKey) async {
-        try {
-          return await _companyCubit.fetchCompaniesPage(pageKey: pageKey);
-        } catch (_) {
-          return <CompanyListData>[];
-        }
-      },
-    );
+    _paging = _companyCubit.companies();
   }
 
   @override
   void dispose() {
     _searchDebounce?.cancel();
     _searchController.dispose();
-    _pagingController.dispose();
+    _paging.dispose();
     _companyCubit.close();
     super.dispose();
   }
 
   void _onSearchChanged(String value) {
     _searchDebounce?.cancel();
+    _paging.cancel();
+    if (!_searchPending) setState(() => _searchPending = true);
     _searchDebounce = Timer(const Duration(milliseconds: 380), () {
-      _companyCubit.updateSearchText(value);
-      _pagingController.refresh();
+      if (mounted && _searchController.text == value) _onRefresh();
     });
   }
 
-  void _onRefresh() {
-    _companyCubit.updateSearchText(_searchController.text);
-    _pagingController.refresh();
+  Future<void> _onRefresh() {
+    _searchDebounce?.cancel();
+    _companyCubit.updateSearchText(_searchController.text.trim());
+    if (_searchPending) setState(() => _searchPending = false);
+    return _paging.refresh();
   }
 
   // ── Build ─────────────────────────────────────────────────────────────────
@@ -92,7 +83,7 @@ class _CompanyScreenState extends BaseStatefulWidgetState<CompanyScreen> {
           children: [
             _buildHeader(l10n),
             _buildSearchBar(),
-            Expanded(child: _buildList()),
+            Expanded(child: _searchPending ? _buildSkeletonList() : _buildList()),
           ],
         ),
       ),
@@ -132,6 +123,7 @@ class _CompanyScreenState extends BaseStatefulWidgetState<CompanyScreen> {
         controller: _searchController,
         hint: 'Search companies…',
         onChanged: _onSearchChanged,
+        onFieldSubmitted: (_) => _onRefresh(),
         suffixIconWidget: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -150,9 +142,9 @@ class _CompanyScreenState extends BaseStatefulWidgetState<CompanyScreen> {
       color: colorCEAB8D,
       backgroundColor: colorWhite,
       strokeWidth: 2,
-      onRefresh: () async => _onRefresh(),
+      onRefresh: _onRefresh,
       child: PagingListener<int, CompanyListData>(
-        controller: _pagingController,
+        controller: _paging.controller,
         builder: (context, state, fetchNextPage) {
           return PagedListView<int, CompanyListData>(
             state: state,
@@ -260,9 +252,8 @@ class _CompanyCard extends StatelessWidget {
       company.country,
     ].whereType<String>().where((v) => v.trim().isNotEmpty).join(', ');
 
-    final rating = company.averageRating ?? 0.0;
-    final reviewCount = company.reviewCount ?? 0;
-    final hasRating = rating > 0;
+    final rating = company.displayRating;
+    final reviewCount = company.displayReviewCount ?? 0;
 
     return GestureDetector(
       onTap: () => navigate(enterPage: CompanyProfileScreen(company: company, isCompanyPortalProfile: true)),
@@ -316,7 +307,15 @@ class _CompanyCard extends StatelessWidget {
                     ],
 
                     // Rating
-                    if (hasRating) ...[
+                    if (rating == null) ...[
+                      SizedBox(height: 6.h),
+                      TextWidget(
+                        text: context.feedbackLabels.unavailable,
+                        maxLines: 1,
+                        textOverflow: TextOverflow.ellipsis,
+                        textStyle: BaseTextStyle.text400.copyWith(fontSize: 11.sp, color: color79747E),
+                      ),
+                    ] else if (rating > 0) ...[
                       SizedBox(height: 6.h),
                       Row(
                         children: [
@@ -372,6 +371,8 @@ class _CompanyCard extends StatelessWidget {
               width: 56.w,
               height: 56.w,
               fit: BoxFit.cover,
+              useMemCache: true,
+              memCacheWidth: 180,
               fadeInDuration: const Duration(milliseconds: 200),
               showShimmer: true,
               errorAssetPath: PNGImages.imgCompany2,

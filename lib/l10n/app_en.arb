@@ -30,6 +30,7 @@
   "welcomeTraders": "Welcome, traders",
   "navHome": "Home",
   "navCategories": "Categories",
+  "navShadeCard": "Shade Cards",
   "navCompany": "Company",
   "navProfile": "Profile",
   "screenCategory": "Category",
@@ -117,5 +118,12 @@
         "type": "int"
       }
     }
-  }
+  },
+  "appUpdateTitle": "Update Available",
+  "appUpdateMessage": "A new version of Threado is available with performance improvements and new features. Please update to enjoy the latest experience.",
+  "currentVersion": "Current",
+  "latestVersion": "Latest",
+  "updateNow": "Update Now",
+  "later": "Later",
+  "couldNotOpenStore": "Could not open app store. Please update manually."
 }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -12,6 +14,7 @@ import 'package:thredo/res/color.dart';
 import 'package:thredo/res/image.dart';
 import 'package:thredo/res/style.dart';
 import 'package:thredo/utils/navigation_utils.dart';
+import 'package:thredo/view/category/category_screen.dart';
 import 'package:thredo/view/category/sub_category_screen.dart';
 import 'package:thredo/view/company/company_profile_screen.dart';
 import 'package:thredo/view/home/all_product_screen.dart';
@@ -20,11 +23,14 @@ import 'package:thredo/view/home/cubit/home_state.dart';
 import 'package:thredo/view/notification/notification_screen.dart';
 import 'package:thredo/view/productDetail/product_reel_screen.dart';
 import 'package:thredo/view/wishlist/wish_list_screen.dart';
+import 'package:thredo/view/wishlist/wishlist_button.dart';
 import 'package:thredo/widget/app_cached_image.dart';
 import 'package:thredo/widget/text_widget.dart';
 
+typedef HomeTabChangeCallback = void Function(int tabIndex, {bool autoOpenPicker});
+
 class HomeScreen extends StatefulWidget {
-  final ValueChanged<int>? onTabChanged;
+  final HomeTabChangeCallback? onTabChanged;
 
   const HomeScreen({super.key, this.onTabChanged});
 
@@ -57,7 +63,7 @@ class _HomeScreenWrapperState extends State<HomeScreen> {
 }
 
 class _HomeView extends StatefulWidget {
-  final ValueChanged<int>? onTabChanged;
+  final HomeTabChangeCallback? onTabChanged;
 
   const _HomeView({this.onTabChanged});
 
@@ -67,16 +73,38 @@ class _HomeView extends StatefulWidget {
 
 class _HomeScreenState extends BaseStatefulWidgetState<_HomeView> {
   final PageController _bannerController = PageController(viewportFraction: 0.88, keepPage: true);
+  Timer? _bannerTimer;
+  int _currentBannerCount = 0;
 
   @override
   void dispose() {
+    _bannerTimer?.cancel();
     _bannerController.dispose();
     super.dispose();
   }
 
-  void _navigateToTab(int tabIndex) {
+  void _startBannerAutoScroll(int count) {
+    _bannerTimer?.cancel();
+    _currentBannerCount = count;
+    if (count <= 1) return;
+
+    _bannerTimer = Timer.periodic(const Duration(seconds: 4), (_) {
+      if (!_bannerController.hasClients || !mounted || _currentBannerCount <= 1) return;
+      final int currentPage = _bannerController.page?.round() ?? 0;
+      final int nextPage = (currentPage + 1) % _currentBannerCount;
+      _bannerController.animateToPage(nextPage, duration: const Duration(milliseconds: 500), curve: Curves.easeInOut);
+    });
+  }
+
+  void _resetBannerTimer() {
+    if (_currentBannerCount > 1) {
+      _startBannerAutoScroll(_currentBannerCount);
+    }
+  }
+
+  void _navigateToTab(int tabIndex, {bool autoOpenPicker = false}) {
     if (widget.onTabChanged != null) {
-      widget.onTabChanged!(tabIndex);
+      widget.onTabChanged!(tabIndex, autoOpenPicker: autoOpenPicker);
     }
   }
 
@@ -99,8 +127,8 @@ class _HomeScreenState extends BaseStatefulWidgetState<_HomeView> {
               child: CustomScrollView(
                 physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
                 slivers: [
-                  _buildQuickActionsRow(),
                   _buildBannerSliver(),
+                  _buildQuickActionsRow(),
                   _buildCategorySection(),
                   _buildFeaturedCompaniesSection(),
                   _buildThreadMatchPromoBanner(),
@@ -276,14 +304,14 @@ class _HomeScreenState extends BaseStatefulWidgetState<_HomeView> {
         subtitle: 'AI Color Finder',
         icon: Icons.camera_alt_outlined,
         color: const Color(0xFF09064A),
-        onTap: () => _navigateToTab(2), // Tab 2: Thread Match
+        onTap: () => _navigateToTab(2, autoOpenPicker: true), // Tab 2: Thread Match
       ),
       _QuickActionData(
-        title: 'Categories',
-        subtitle: 'Browse All',
-        icon: Icons.grid_view_rounded,
+        title: 'Shade Cards',
+        subtitle: 'Color Cards',
+        icon: Icons.palette_outlined,
         color: const Color(0xFFCEAB8D),
-        onTap: () => _navigateToTab(1), // Tab 1: Category
+        onTap: () => _navigateToTab(1), // Tab 1: Shade Cards
       ),
       _QuickActionData(
         title: 'Top Mills',
@@ -372,12 +400,23 @@ class _HomeScreenState extends BaseStatefulWidgetState<_HomeView> {
   // ── Hero Banner Sliver ──────────────────────────────────────────────────────
 
   Widget _buildBannerSliver() {
-    return BlocBuilder<HomeCubit, HomeState>(
+    return BlocConsumer<HomeCubit, HomeState>(
+      listenWhen: (prev, next) => (prev as HomeStateData).banners != (next as HomeStateData).banners,
+      listener: (context, state) {
+        final homeState = state as HomeStateData;
+        _startBannerAutoScroll(homeState.banners.length);
+      },
       buildWhen: (prev, next) => (prev as HomeStateData).banners != (next as HomeStateData).banners,
       builder: (context, state) {
         final homeState = state as HomeStateData;
         final banners = homeState.banners;
         final count = banners.isEmpty ? 1 : banners.length;
+
+        if (banners.length > 1 && (_bannerTimer == null || !_bannerTimer!.isActive)) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _startBannerAutoScroll(banners.length);
+          });
+        }
 
         return SliverToBoxAdapter(
           child: Column(
@@ -389,6 +428,7 @@ class _HomeScreenState extends BaseStatefulWidgetState<_HomeView> {
                 child: PageView.builder(
                   controller: _bannerController,
                   itemCount: count,
+                  onPageChanged: (_) => _resetBannerTimer(),
                   itemBuilder: (_, i) => _buildBannerCard(banners.isEmpty ? '' : (banners[i].imageUrl ?? '')),
                 ),
               ),
@@ -419,7 +459,13 @@ class _HomeScreenState extends BaseStatefulWidgetState<_HomeView> {
       child: ClipRRect(
         borderRadius: BorderRadius.circular(16.r),
         child: imageUrl.isNotEmpty
-            ? AppCachedImage(imageUrl: imageUrl, fit: BoxFit.cover, errorAssetPath: PNGImages.imgBannerHome)
+            ? AppCachedImage(
+                imageUrl: imageUrl,
+                fit: BoxFit.cover,
+                useMemCache: true,
+                memCacheWidth: 900,
+                errorAssetPath: PNGImages.imgBannerHome,
+              )
             : Image.asset(PNGImages.imgBannerHome, fit: BoxFit.cover),
       ),
     );
@@ -449,7 +495,7 @@ class _HomeScreenState extends BaseStatefulWidgetState<_HomeView> {
           child: _CategorySectionWidget(
             categories: categories,
             isLoading: isLoading,
-            onTapViewAll: () => _navigateToTab(1), // Tab 1: Category
+            onTapViewAll: () => navigate(enterPage: const CategoryScreen()),
           ),
         );
       },
@@ -478,7 +524,7 @@ class _HomeScreenState extends BaseStatefulWidgetState<_HomeView> {
                 onTapViewAll: () => _navigateToTab(3), // Tab 3: Company
               ),
               SizedBox(
-                height: 100.h,
+                height: 114.h,
                 child: ListView.separated(
                   padding: EdgeInsets.symmetric(horizontal: 16.w),
                   scrollDirection: Axis.horizontal,
@@ -490,7 +536,7 @@ class _HomeScreenState extends BaseStatefulWidgetState<_HomeView> {
                     return GestureDetector(
                       onTap: () => navigate(enterPage: CompanyProfileScreen(company: company)),
                       child: Container(
-                        width: 86.w,
+                        width: 88.w,
                         padding: EdgeInsets.symmetric(horizontal: 6.w, vertical: 8.h),
                         decoration: BoxDecoration(
                           color: colorWhite,
@@ -514,16 +560,22 @@ class _HomeScreenState extends BaseStatefulWidgetState<_HomeView> {
                                 width: 44.w,
                                 height: 44.w,
                                 fit: BoxFit.cover,
+                                useMemCache: true,
+                                memCacheWidth: 160,
                                 errorAssetPath: PNGImages.imgCompany1,
                               ),
                             ),
                             SizedBox(height: 6.h),
                             TextWidget(
                               text: company.name ?? '',
-                              maxLines: 1,
+                              maxLines: 2,
                               textOverflow: TextOverflow.ellipsis,
                               textAlign: TextAlign.center,
-                              textStyle: BaseTextStyle.text600.copyWith(fontSize: 11.sp, color: color09064A),
+                              textStyle: BaseTextStyle.text600.copyWith(
+                                fontSize: 11.sp,
+                                color: color09064A,
+                                height: 1.2,
+                              ),
                             ),
                           ],
                         ),
@@ -593,7 +645,7 @@ class _HomeScreenState extends BaseStatefulWidgetState<_HomeView> {
               ),
               SizedBox(width: 8.w),
               GestureDetector(
-                onTap: () => _navigateToTab(2), // Tab 2: Thread Match
+                onTap: () => _navigateToTab(2, autoOpenPicker: true), // Tab 2: Thread Match
                 child: Container(
                   padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 8.h),
                   decoration: BoxDecoration(color: colorCEAB8D, borderRadius: BorderRadius.circular(10.r)),
@@ -617,10 +669,7 @@ class _HomeScreenState extends BaseStatefulWidgetState<_HomeView> {
       buildWhen: (prev, next) {
         final p = prev as HomeStateData;
         final n = next as HomeStateData;
-        return p.products != n.products ||
-            p.isInitialLoading != n.isInitialLoading ||
-            p.errorMessage != n.errorMessage ||
-            p.wishlistedProductIds != n.wishlistedProductIds;
+        return p.products != n.products || p.isInitialLoading != n.isInitialLoading || p.errorMessage != n.errorMessage;
       },
       builder: (context, state) {
         final homeState = state as HomeStateData;
@@ -683,8 +732,7 @@ class _HomeScreenState extends BaseStatefulWidgetState<_HomeView> {
                           mainAxisExtent: 175.h,
                         ),
                         itemCount: products.length > 12 ? 12 : products.length,
-                        itemBuilder: (context, index) =>
-                            _buildRichProductTile(products[index], index, products, homeState.wishlistedProductIds),
+                        itemBuilder: (context, index) => _buildRichProductTile(products[index], index, products),
                       ),
               ),
             ],
@@ -694,17 +742,10 @@ class _HomeScreenState extends BaseStatefulWidgetState<_HomeView> {
     );
   }
 
-  Widget _buildRichProductTile(
-    ProductListData product,
-    int index,
-    List<ProductListData> allProducts,
-    Set<String> wishlistedIds,
-  ) {
+  Widget _buildRichProductTile(ProductListData product, int index, List<ProductListData> allProducts) {
     final url = product.displayThumbnailUrl;
     final title = product.name ?? 'Thread Product';
     final companyName = product.company?.name ?? '';
-    final productId = product.id ?? '';
-    final isLiked = productId.isNotEmpty && wishlistedIds.contains(productId);
 
     return GestureDetector(
       onTap: () => navigate(
@@ -729,29 +770,28 @@ class _HomeScreenState extends BaseStatefulWidgetState<_HomeView> {
                   Positioned.fill(
                     child: url.isEmpty
                         ? const ColoredBox(color: colorD9D9D9)
-                        : AppCachedImage(imageUrl: url, fit: BoxFit.cover, showShimmer: true),
+                        : AppCachedImage(
+                            imageUrl: url,
+                            fit: BoxFit.cover,
+                            useMemCache: true,
+                            memCacheWidth: 400,
+                            showShimmer: true,
+                          ),
                   ),
                   Positioned(
                     top: 6.h,
                     right: 6.w,
-                    child: GestureDetector(
-                      onTap: () {
-                        if (productId.isNotEmpty) {
-                          context.read<HomeCubit>().toggleWishlist(productId);
-                        }
-                      },
-                      child: Container(
-                        padding: EdgeInsets.all(5.r),
-                        decoration: BoxDecoration(
-                          color: colorWhite.withValues(alpha: 0.9),
-                          shape: BoxShape.circle,
-                          boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.1), blurRadius: 4)],
-                        ),
-                        child: Icon(
-                          isLiked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-                          size: 15.sp,
-                          color: isLiked ? const Color(0xFFE56A54) : color09064A,
-                        ),
+                    child: WishlistButton(
+                      cubit: context.read<HomeCubit>().wishlist,
+                      productId: product.id,
+                      size: 15.sp,
+                      padding: 5.r,
+                      emptyColor: color09064A,
+                      savedColor: const Color(0xFFE56A54),
+                      decoration: BoxDecoration(
+                        color: colorWhite.withValues(alpha: 0.9),
+                        shape: BoxShape.circle,
+                        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.1), blurRadius: 4)],
                       ),
                     ),
                   ),
@@ -905,8 +945,8 @@ class _CategorySectionWidgetState extends State<_CategorySectionWidget> {
 
   @override
   Widget build(BuildContext context) {
-    final double cardWidth = 154.w;
-    final double cardHeight = 70.h;
+    final double cardWidth = 104.w;
+    final double cardHeight = 118.h;
     final double gridHeight = (cardHeight * 2) + 10.h;
 
     return Column(
@@ -920,22 +960,28 @@ class _CategorySectionWidgetState extends State<_CategorySectionWidget> {
               Row(
                 children: [
                   Container(
-                    width: 3.w,
+                    width: 3.5.w,
                     height: 16.h,
                     decoration: BoxDecoration(color: colorCEAB8D, borderRadius: BorderRadius.circular(2.r)),
                   ),
                   SizedBox(width: 8.w),
                   TextWidget(
                     text: 'Categories',
-                    textStyle: BaseTextStyle.text600.copyWith(fontSize: 15.sp, color: color09064A),
+                    textStyle: BaseTextStyle.text600.copyWith(fontSize: 15.5.sp, color: color09064A),
                   ),
                 ],
               ),
               GestureDetector(
                 onTap: widget.onTapViewAll,
-                child: TextWidget(
-                  text: 'View All',
-                  textStyle: BaseTextStyle.text600.copyWith(fontSize: 13.sp, color: colorCEAB8D),
+                child: Row(
+                  children: [
+                    TextWidget(
+                      text: 'View All',
+                      textStyle: BaseTextStyle.text600.copyWith(fontSize: 13.sp, color: colorCEAB8D),
+                    ),
+                    SizedBox(width: 2.w),
+                    Icon(Icons.arrow_forward_ios_rounded, size: 10.sp, color: colorCEAB8D),
+                  ],
                 ),
               ),
             ],
@@ -971,8 +1017,8 @@ class _CategorySectionWidgetState extends State<_CategorySectionWidget> {
   }
 
   Widget _buildScrollIndicator() {
-    const double trackWidth = 50.0;
-    const double thumbWidth = 18.0;
+    const double trackWidth = 60.0;
+    const double thumbWidth = 20.0;
     final double maxThumbOffset = trackWidth - thumbWidth;
 
     return ValueListenableBuilder<double>(
@@ -1015,32 +1061,35 @@ class _CategorySectionWidgetState extends State<_CategorySectionWidget> {
       child: Container(
         decoration: BoxDecoration(
           color: colorWhite,
-          borderRadius: BorderRadius.circular(12.r),
-          border: Border.all(color: const Color(0xFFECEAE6)),
+          borderRadius: BorderRadius.circular(14.r),
+          border: Border.all(color: const Color(0xFFE8E5DF)),
           boxShadow: [
-            BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 6, offset: const Offset(0, 2)),
+            BoxShadow(color: Colors.black.withValues(alpha: 0.04), blurRadius: 6, offset: const Offset(0, 2)),
           ],
         ),
-        padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 8.h),
-        child: Row(
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(10.r),
+            Expanded(
               child: AppCachedImage(
                 imageUrl: category.imageUrl ?? '',
-                width: 48.w,
-                height: 48.w,
                 fit: BoxFit.cover,
+                useMemCache: true,
+                memCacheWidth: 300,
+                showShimmer: true,
                 errorAssetPath: PNGImages.imgThread1,
               ),
             ),
-            SizedBox(width: 8.w),
-            Expanded(
+            Container(
+              padding: EdgeInsets.symmetric(horizontal: 6.w, vertical: 7.h),
+              color: colorWhite,
               child: TextWidget(
                 text: category.name ?? '',
                 maxLines: 2,
+                textAlign: TextAlign.center,
                 textOverflow: TextOverflow.ellipsis,
-                textStyle: BaseTextStyle.text600.copyWith(fontSize: 12.sp, color: color09064A, height: 1.2),
+                textStyle: BaseTextStyle.text600.copyWith(fontSize: 11.5.sp, color: color09064A, height: 1.2),
               ),
             ),
           ],
@@ -1067,7 +1116,15 @@ class _CategorySectionWidgetState extends State<_CategorySectionWidget> {
           ),
           itemCount: 6,
           itemBuilder: (context, index) => Container(
-            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12.r)),
+            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14.r)),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(child: Container(color: Colors.white)),
+                Container(height: 28.h, color: const Color(0xFFF4F4F4)),
+              ],
+            ),
           ),
         ),
       ),

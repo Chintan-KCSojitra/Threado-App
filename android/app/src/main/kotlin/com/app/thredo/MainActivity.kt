@@ -1,4 +1,4 @@
-package com.app.thredo
+package com.app.threado
 
 import android.app.Activity
 import android.database.ContentObserver
@@ -109,9 +109,9 @@ class MainActivity : FlutterActivity() {
     private fun isScreenshotUri(uri: Uri): Boolean {
         val s = uri.toString().lowercase()
         return s.contains("screenshot") ||
-            s.contains("screen_shot") ||
-            s.contains("screencapture") ||
-            s.contains("screen-capture")
+                s.contains("screen_shot") ||
+                s.contains("screencapture") ||
+                s.contains("screen-capture")
     }
 
     private fun checkLatestScreenshotInMediaStore() {

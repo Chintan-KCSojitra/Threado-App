@@ -9,19 +9,18 @@ class SplashCubit extends Cubit<SplashState> {
   SplashCubit() : super(SplashInitialState());
 
   Future<void> getImageList() async {
-    final requestParams = {
-      "count" : 10
-    };
+    HeaderImagesStore.setUrls(const []);
+    final requestParams = {'count': 10};
     try {
-      final result = await DioHelper.postData(
-        url: ApiConfig.imageListEP,
-        data: requestParams,
-        isHeader: false,
-      );
+      final result = await DioHelper.postData(url: ApiConfig.imageListEP, data: requestParams, isHeader: false);
       if (isClosed) return;
       if (result.statusCode == 200) {
         final response = HeaderImageResponse.fromJson(result.data);
-        final urls = response.data ?? [];
+        final urls = response.data ?? const <String>[];
+        if (urls.isEmpty) {
+          emit(SplashImageErrorState());
+          return;
+        }
         HeaderImagesStore.setUrls(urls);
         emit(SplashImageLoadedState(imageUrls: urls));
       } else {

@@ -3,8 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
-import '../../res/strings.dart';
-import '../../widget/text_widget.dart';
+import '../res/strings.dart';
+import 'text_widget.dart';
 import '../res/color.dart';
 import '../res/image.dart';
 

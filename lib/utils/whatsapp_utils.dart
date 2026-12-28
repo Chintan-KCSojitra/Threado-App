@@ -1,10 +1,7 @@
-// import 'dart:io';
 import 'package:flutter/foundation.dart';
-// import 'package:http/http.dart' as http;
-// import 'package:path_provider/path_provider.dart';
+import 'package:thredo/services/event_service.dart';
+import 'package:thredo/utils/shared_preference_util.dart';
 import 'package:url_launcher/url_launcher.dart';
-
-// import 'package:whatsapp_share_plus/whatsapp_share_plus.dart';
 
 class WhatsappUtils {
   /// Normalizes a phone number for WhatsApp (removes non-digits, adds 91 if 10-digit).
@@ -62,11 +59,19 @@ Sent via Threado''';
   }
 
   /// Launches WhatsApp with a specific phone number and optional message.
-  /// Tries multiple URI schemes and fallback launch modes for 100% reliability on Android and iOS.
-  static Future<bool> launchWhatsApp({required String phoneNumber, String? message}) async {
+  /// Tries installed handlers and web fallbacks on Android and iOS.
+  static Future<bool> launchWhatsApp({
+    required String phoneNumber,
+    String? message,
+    String? productId,
+    String? companyId,
+    String? screen,
+    dynamic meta,
+  }) async {
+    final generation = SharedPreferenceUtil.generation;
     final normalizedNumber = normalizePhoneNumber(phoneNumber);
     if (normalizedNumber.isEmpty) {
-      debugPrint('WhatsApp launch error: Normalized phone number is empty.');
+      if (kDebugMode) debugPrint('WhatsApp destination unavailable.');
       return false;
     }
 
@@ -78,79 +83,72 @@ Sent via Threado''';
       Uri.parse('https://api.whatsapp.com/send?phone=$normalizedNumber&text=$encodedMessage'),
     ];
 
+    bool launchedSuccess = false;
     for (final uri in uris) {
+      if (generation != SharedPreferenceUtil.generation) return false;
       try {
         if (await canLaunchUrl(uri)) {
+          if (generation != SharedPreferenceUtil.generation) return false;
           final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
-          if (launched) return true;
+          if (launched) {
+            launchedSuccess = true;
+            break;
+          }
         }
       } catch (e) {
-        debugPrint('canLaunchUrl check failed for $uri: $e');
+        if (kDebugMode) debugPrint('WhatsApp handler check failed (${e.runtimeType}).');
       }
 
+      if (generation != SharedPreferenceUtil.generation) return false;
       // Direct launch fallback without canLaunchUrl check (handles OS intent filters)
       try {
         final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
-        if (launched) return true;
+        if (launched) {
+          launchedSuccess = true;
+          break;
+        }
       } catch (e) {
-        debugPrint('Direct launchUrl failed for $uri: $e');
+        if (kDebugMode) debugPrint('WhatsApp launch failed (${e.runtimeType}).');
       }
     }
 
-    return false;
+    if (launchedSuccess && generation == SharedPreferenceUtil.generation) {
+      EventService.trackEvent(
+        eventType: 'whatsapp_share',
+        productId: productId,
+        companyId: companyId,
+        screen: screen ?? 'product_detail',
+        platform: 'whatsapp',
+        meta: meta,
+      );
+    }
+
+    return launchedSuccess;
   }
 
-  /// Redirects directly to WhatsApp chat using the phone number and pre-filled message.
-  /// Note: File/Image sharing is currently disabled for both Android and iOS.
-  static Future<bool> shareToWhatsAppWithImage({
+  /// Opens WhatsApp with the approved inquiry text. The current URL launcher
+  /// cannot attach media, so this method does not claim to send an image.
+  static Future<bool> shareProductInquiryToWhatsApp({
     required String phoneNumber,
     required String message,
-    required String imageUrl,
-  }) async {
-    /* File / Image sharing commented out for now:
-    final normalizedNumber = normalizePhoneNumber(phoneNumber);
-
-    String? imagePath;
-    if (imageUrl.isNotEmpty) {
-      imagePath = await _downloadImage(imageUrl);
-    }
-
-    try {
-      if (imagePath != null && imagePath.isNotEmpty) {
-        await WhatsappSharePlus.shareImageToWhatsapp(
-          text: message,
-          phone: normalizedNumber.isNotEmpty ? normalizedNumber : null,
-          imagePath: imagePath,
-        );
-        return true;
-      }
-    } catch (e) {
-      debugPrint('WhatsApp image share error: $e');
-    }
-    */
-
-    // Directly open WhatsApp chat with phone number and inquiry message on both Android and iOS
-    return await launchWhatsApp(phoneNumber: phoneNumber, message: message);
+    String? productId,
+    String? companyId,
+    String? screen,
+  }) {
+    return launchWhatsApp(
+      phoneNumber: phoneNumber,
+      message: message,
+      productId: productId,
+      companyId: companyId,
+      screen: screen,
+    );
   }
 
-  /* File / Image download helper commented out while file sharing is disabled:
-  static Future<String?> _downloadImage(String url) async {
-    try {
-      final response = await http.get(Uri.parse(url));
-      if (response.statusCode == 200) {
-        final tempDir = await getTemporaryDirectory();
-        var fileName = url.split('/').last.split('?').first;
-        if (fileName.isEmpty || !fileName.contains('.')) {
-          fileName = 'share_${DateTime.now().millisecondsSinceEpoch}.jpg';
-        }
-        final file = File('${tempDir.path}/$fileName');
-        await file.writeAsBytes(response.bodyBytes);
-        return file.path;
-      }
-    } catch (e) {
-      debugPrint('Image download error: $e');
+  /// Returns the first candidate that can be normalized as a WhatsApp number.
+  static String? firstUsablePhoneNumber(Iterable<String?> candidates) {
+    for (final candidate in candidates) {
+      if (normalizePhoneNumber(candidate).isNotEmpty) return candidate;
     }
     return null;
   }
-  */
 }

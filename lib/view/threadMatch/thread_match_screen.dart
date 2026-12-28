@@ -10,7 +10,9 @@ import 'package:shimmer/shimmer.dart';
 import 'package:thredo/base/base_stateful_widget_state.dart';
 import 'package:thredo/l10n/app_localizations.dart';
 import 'package:thredo/model/product_list_response.dart' hide Colors;
+import 'package:thredo/localization/feedback_labels.dart';
 import 'package:thredo/res/color.dart';
+import 'package:thredo/utils/color_parser.dart';
 import 'package:thredo/res/image.dart';
 import 'package:thredo/res/style.dart';
 import 'package:thredo/utils/navigation_utils.dart';
@@ -25,31 +27,89 @@ import 'package:thredo/widget/common_button.dart';
 import 'package:thredo/widget/common_widgets.dart';
 import 'package:thredo/widget/text_widget.dart';
 
+import '../../model/thread_match_response.dart';
+
 // ── BLoC wrapper ──────────────────────────────────────────────────────────────
 
-class ThreadMatchScreen extends StatelessWidget {
-  const ThreadMatchScreen({super.key});
+class ThreadMatchScreen extends StatefulWidget {
+  final bool autoOpenPicker;
+
+  const ThreadMatchScreen({super.key, this.autoOpenPicker = false});
+
+  @override
+  State<ThreadMatchScreen> createState() => ThreadMatchScreenState();
+}
+
+class ThreadMatchScreenState extends State<ThreadMatchScreen> {
+  final GlobalKey<_ThreadMatchScreenState> _viewKey =
+      GlobalKey<_ThreadMatchScreenState>();
+
+  void openPickerSheet() {
+    _viewKey.currentState?.openPickerSheet();
+  }
 
   @override
   Widget build(BuildContext context) {
-    return BlocProvider(create: (_) => ThreadMatchCubit(), child: const _ThreadMatchView());
+    return BlocProvider(
+      create: (_) => ThreadMatchCubit(),
+      child: _ThreadMatchView(
+        key: _viewKey,
+        autoOpenPicker: widget.autoOpenPicker,
+      ),
+    );
   }
 }
 
 // ── View ──────────────────────────────────────────────────────────────────────
 
 class _ThreadMatchView extends StatefulWidget {
-  const _ThreadMatchView();
+  final bool autoOpenPicker;
+
+  const _ThreadMatchView({super.key, this.autoOpenPicker = false});
 
   @override
   State<_ThreadMatchView> createState() => _ThreadMatchScreenState();
 }
 
-class _ThreadMatchScreenState extends BaseStatefulWidgetState<_ThreadMatchView> {
+class _ThreadMatchScreenState
+    extends BaseStatefulWidgetState<_ThreadMatchView> {
+  @override
+  void initState() {
+    super.initState();
+    if (widget.autoOpenPicker) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        openPickerSheet();
+      });
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _ThreadMatchView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.autoOpenPicker && !oldWidget.autoOpenPicker) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        openPickerSheet();
+      });
+    }
+  }
+
+  void openPickerSheet() {
+    if (!mounted) return;
+    if (ModalRoute.of(context)?.isCurrent != true) return;
+    final cubit = context.read<ThreadMatchCubit>();
+    final state = cubit.state;
+    if (state is ThreadMatchStateData && state.isScanning) return;
+    final l10n = AppLocalizations.of(context);
+    showThreadMatchPickerSheet(context, cubit, l10n);
+  }
+
   @override
   PreferredSizeWidget? buildAppBar(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    return CommonAppBar(title: l10n.matchScreenTitle, shouldShowBackButton: false);
+    return CommonAppBar(
+      title: l10n.matchScreenTitle,
+      shouldShowBackButton: false,
+    );
   }
 
   @override
@@ -88,7 +148,11 @@ class _ThreadMatchScreenState extends BaseStatefulWidgetState<_ThreadMatchView> 
 // ── Upload zone ───────────────────────────────────────────────────────────────
 
 class _UploadZone extends StatelessWidget {
-  const _UploadZone({required this.state, required this.l10n, required this.cubit});
+  const _UploadZone({
+    required this.state,
+    required this.l10n,
+    required this.cubit,
+  });
 
   final ThreadMatchStateData state;
   final AppLocalizations l10n;
@@ -118,7 +182,9 @@ class _UploadZone extends StatelessWidget {
 
   Widget _buildPreview(BuildContext context) {
     return GestureDetector(
-      onTap: state.isScanning ? null : () => _showPickerSheet(context, cubit, l10n),
+      onTap: state.isScanning
+          ? null
+          : () => showThreadMatchPickerSheet(context, cubit, l10n),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 300),
         curve: Curves.easeInOut,
@@ -126,10 +192,15 @@ class _UploadZone extends StatelessWidget {
         decoration: BoxDecoration(
           color: colorF2F2F2,
           borderRadius: BorderRadius.circular(16.r),
-          border: Border.all(color: state.pickedImagePath != null ? colorCEAB8D : colorE7E3DA, width: 1.5),
+          border: Border.all(
+            color: state.pickedImagePath != null ? colorCEAB8D : colorE7E3DA,
+            width: 1.5,
+          ),
         ),
         clipBehavior: Clip.antiAlias,
-        child: state.pickedImagePath != null ? _buildImagePreview() : _buildPlaceholder(),
+        child: state.pickedImagePath != null
+            ? _buildImagePreview()
+            : _buildPlaceholder(),
       ),
     );
   }
@@ -139,7 +210,10 @@ class _UploadZone extends StatelessWidget {
       fit: StackFit.expand,
       children: [
         // Picked image
-        Image.file(File(state.pickedImagePath!), fit: BoxFit.cover).animate().fadeIn(duration: 300.ms),
+        Image.file(
+          File(state.pickedImagePath!),
+          fit: BoxFit.cover,
+        ).animate().fadeIn(duration: 300.ms),
 
         // Scanning shimmer overlay
         if (state.isScanning)
@@ -155,7 +229,11 @@ class _UploadZone extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                AppLoader(size: 28.w, accentColor: colorWhite, trackColor: colorWhite.withValues(alpha: 0.25)),
+                AppLoader(
+                  size: 28.w,
+                  accentColor: colorWhite,
+                  trackColor: colorWhite.withValues(alpha: 0.25),
+                ),
                 heightBox(10.h),
                 const _AnimatedScanningMessage(),
               ],
@@ -169,11 +247,18 @@ class _UploadZone extends StatelessWidget {
             right: 10.w,
             child: Builder(
               builder: (ctx) => GestureDetector(
-                onTap: () => _showPickerSheet(ctx, cubit, l10n),
+                onTap: () => showThreadMatchPickerSheet(ctx, cubit, l10n),
                 child: Container(
                   padding: EdgeInsets.all(7.w),
-                  decoration: BoxDecoration(color: colorBlack.withValues(alpha: 0.5), shape: BoxShape.circle),
-                  child: Icon(Icons.edit_outlined, color: colorWhite, size: 15.sp),
+                  decoration: BoxDecoration(
+                    color: colorBlack.withValues(alpha: 0.5),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    Icons.edit_outlined,
+                    color: colorWhite,
+                    size: 15.sp,
+                  ),
                 ),
               ),
             ),
@@ -189,7 +274,10 @@ class _UploadZone extends StatelessWidget {
         Container(
           width: 52.w,
           height: 52.w,
-          decoration: const BoxDecoration(color: colorE7E3DA, shape: BoxShape.circle),
+          decoration: const BoxDecoration(
+            color: colorE7E3DA,
+            shape: BoxShape.circle,
+          ),
           padding: EdgeInsets.all(13.w),
           child: SvgPicture.asset(
             SVGImages.icMatchProduct,
@@ -199,12 +287,18 @@ class _UploadZone extends StatelessWidget {
         heightBox(12.h),
         TextWidget(
           text: l10n.matchUploadHint,
-          textStyle: BaseTextStyle.text600.copyWith(fontSize: 14.sp, color: color09064A),
+          textStyle: BaseTextStyle.text600.copyWith(
+            fontSize: 14.sp,
+            color: color09064A,
+          ),
         ),
         heightBox(4.h),
         TextWidget(
           text: l10n.matchUploadSubHint,
-          textStyle: BaseTextStyle.text400.copyWith(fontSize: 12.sp, color: color79747E),
+          textStyle: BaseTextStyle.text400.copyWith(
+            fontSize: 12.sp,
+            color: color79747E,
+          ),
         ),
       ],
     );
@@ -218,7 +312,9 @@ class _UploadZone extends StatelessWidget {
             icon: Icons.photo_library_outlined,
             label: l10n.matchPickGallery,
             isDark: false,
-            onTap: state.isScanning ? null : () => _showSourceGuideSheet(context, isCamera: false),
+            onTap: state.isScanning
+                ? null
+                : () => _showSourceGuideSheet(context, isCamera: false),
           ),
         ),
         widthBox(12.w),
@@ -227,67 +323,12 @@ class _UploadZone extends StatelessWidget {
             icon: Icons.camera_alt_outlined,
             label: l10n.matchPickCamera,
             isDark: true,
-            onTap: state.isScanning ? null : () => _showSourceGuideSheet(context, isCamera: true),
+            onTap: state.isScanning
+                ? null
+                : () => _showSourceGuideSheet(context, isCamera: true),
           ),
         ),
       ],
-    );
-  }
-
-  void _showPickerSheet(BuildContext context, ThreadMatchCubit cubit, AppLocalizations l10n) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: colorWhite,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20.r))),
-      builder: (sheetContext) => SafeArea(
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(20.w, 14.h, 20.w, 12.h),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 36.w,
-                height: 4.h,
-                decoration: BoxDecoration(color: colorE6E6E6, borderRadius: BorderRadius.circular(4.r)),
-              ),
-              heightBox(16.h),
-              TextWidget(
-                text: l10n.matchPickSource,
-                textStyle: BaseTextStyle.text600.copyWith(fontSize: 16.sp, color: color09064A),
-              ),
-              heightBox(16.h),
-              ThreadMatchCaptureTipsPanel(l10n: l10n),
-              heightBox(20.h),
-              Row(
-                children: [
-                  Expanded(
-                    child: _SheetOption(
-                      icon: Icons.photo_library_outlined,
-                      label: l10n.matchPickGallery,
-                      onTap: () {
-                        Navigator.pop(sheetContext);
-                        cubit.pickFromGallery();
-                      },
-                    ),
-                  ),
-                  widthBox(16.w),
-                  Expanded(
-                    child: _SheetOption(
-                      icon: Icons.camera_alt_outlined,
-                      label: l10n.matchPickCamera,
-                      onTap: () {
-                        Navigator.pop(sheetContext);
-                        cubit.pickFromCamera();
-                      },
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 
@@ -296,7 +337,9 @@ class _UploadZone extends StatelessWidget {
       context: context,
       isScrollControlled: true,
       backgroundColor: colorWhite,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20.r))),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20.r)),
+      ),
       builder: (sheetContext) => SafeArea(
         child: Padding(
           padding: EdgeInsets.fromLTRB(20.w, 14.h, 20.w, 16.h),
@@ -306,16 +349,23 @@ class _UploadZone extends StatelessWidget {
               Container(
                 width: 36.w,
                 height: 4.h,
-                decoration: BoxDecoration(color: colorE6E6E6, borderRadius: BorderRadius.circular(4.r)),
+                decoration: BoxDecoration(
+                  color: colorE6E6E6,
+                  borderRadius: BorderRadius.circular(4.r),
+                ),
               ),
               heightBox(16.h),
               ThreadMatchCaptureTipsPanel(
                 l10n: l10n,
-                sourceNote: isCamera ? l10n.matchCaptureTipCameraNote : l10n.matchCaptureTipGalleryNote,
+                sourceNote: isCamera
+                    ? l10n.matchCaptureTipCameraNote
+                    : l10n.matchCaptureTipGalleryNote,
               ),
               heightBox(20.h),
               CommonButton(
-                text: isCamera ? l10n.matchCaptureContinueCamera : l10n.matchCaptureContinueGallery,
+                text: isCamera
+                    ? l10n.matchCaptureContinueCamera
+                    : l10n.matchCaptureContinueGallery,
                 onTap: () {
                   Navigator.pop(sheetContext);
                   if (isCamera) {
@@ -333,11 +383,81 @@ class _UploadZone extends StatelessWidget {
   }
 }
 
+void showThreadMatchPickerSheet(
+  BuildContext context,
+  ThreadMatchCubit cubit,
+  AppLocalizations l10n,
+) {
+  showModalBottomSheet(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: colorWhite,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(20.r)),
+    ),
+    builder: (sheetContext) => SafeArea(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(20.w, 14.h, 20.w, 12.h),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 36.w,
+              height: 4.h,
+              decoration: BoxDecoration(
+                color: colorE6E6E6,
+                borderRadius: BorderRadius.circular(4.r),
+              ),
+            ),
+            heightBox(16.h),
+            TextWidget(
+              text: l10n.matchPickSource,
+              textStyle: BaseTextStyle.text600.copyWith(
+                fontSize: 16.sp,
+                color: color09064A,
+              ),
+            ),
+            heightBox(16.h),
+            ThreadMatchCaptureTipsPanel(l10n: l10n),
+            heightBox(20.h),
+            Row(
+              children: [
+                Expanded(
+                  child: _SheetOption(
+                    icon: Icons.photo_library_outlined,
+                    label: l10n.matchPickGallery,
+                    onTap: () {
+                      Navigator.pop(sheetContext);
+                      cubit.pickFromGallery();
+                    },
+                  ),
+                ),
+                widthBox(16.w),
+                Expanded(
+                  child: _SheetOption(
+                    icon: Icons.camera_alt_outlined,
+                    label: l10n.matchPickCamera,
+                    onTap: () {
+                      Navigator.pop(sheetContext);
+                      cubit.pickFromCamera();
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
 class _AnimatedScanningMessage extends StatefulWidget {
   const _AnimatedScanningMessage();
 
   @override
-  State<_AnimatedScanningMessage> createState() => _AnimatedScanningMessageState();
+  State<_AnimatedScanningMessage> createState() =>
+      _AnimatedScanningMessageState();
 }
 
 class _AnimatedScanningMessageState extends State<_AnimatedScanningMessage> {
@@ -381,7 +501,10 @@ class _AnimatedScanningMessageState extends State<_AnimatedScanningMessage> {
       child: TextWidget(
         key: ValueKey<int>(_currentIndex),
         text: _messages[_currentIndex],
-        textStyle: BaseTextStyle.text500.copyWith(fontSize: 14.sp, color: colorWhite),
+        textStyle: BaseTextStyle.text500.copyWith(
+          fontSize: 14.sp,
+          color: colorWhite,
+        ),
       ),
     );
   }
@@ -398,7 +521,9 @@ class _ResultsArea extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // Idle — nothing picked yet
-    if (!state.hasResult && !state.isScanning && state.pickedImagePath == null) {
+    if (!state.hasResult &&
+        !state.isScanning &&
+        state.pickedImagePath == null) {
       return _buildIdleState();
     }
 
@@ -428,24 +553,37 @@ class _ResultsArea extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(
-            Icons.image_search_rounded,
-            size: 52.sp,
-            color: colorE7E3DA,
-          ).animate().fadeIn(duration: 400.ms).scale(begin: const Offset(0.8, 0.8)),
+          Icon(Icons.image_search_rounded, size: 52.sp, color: colorE7E3DA)
+              .animate()
+              .fadeIn(duration: 400.ms)
+              .scale(begin: const Offset(0.8, 0.8)),
           heightBox(14.h),
           TextWidget(
-            text: l10n.matchEmptyTitle,
-            textStyle: BaseTextStyle.text600.copyWith(fontSize: 16.sp, color: color09064A),
-          ).animate(delay: 80.ms).fadeIn(duration: 350.ms).slideY(begin: 0.2, end: 0),
+                text: l10n.matchEmptyTitle,
+                textStyle: BaseTextStyle.text600.copyWith(
+                  fontSize: 16.sp,
+                  color: color09064A,
+                ),
+              )
+              .animate(delay: 80.ms)
+              .fadeIn(duration: 350.ms)
+              .slideY(begin: 0.2, end: 0),
           heightBox(8.h),
           Padding(
             padding: EdgeInsets.symmetric(horizontal: 40.w),
-            child: TextWidget(
-              text: l10n.matchEmptySubtitle,
-              textAlign: TextAlign.center,
-              textStyle: BaseTextStyle.text400.copyWith(fontSize: 13.sp, color: color79747E, height: 1.55),
-            ).animate(delay: 140.ms).fadeIn(duration: 350.ms).slideY(begin: 0.2, end: 0),
+            child:
+                TextWidget(
+                      text: l10n.matchEmptySubtitle,
+                      textAlign: TextAlign.center,
+                      textStyle: BaseTextStyle.text400.copyWith(
+                        fontSize: 13.sp,
+                        color: color79747E,
+                        height: 1.55,
+                      ),
+                    )
+                    .animate(delay: 140.ms)
+                    .fadeIn(duration: 350.ms)
+                    .slideY(begin: 0.2, end: 0),
           ),
         ],
       ),
@@ -466,11 +604,14 @@ class _ResultsArea extends StatelessWidget {
           mainAxisExtent: 260.h,
         ),
         itemCount: 6,
-        itemBuilder: (_, __) => Shimmer.fromColors(
+        itemBuilder: (_, _) => Shimmer.fromColors(
           baseColor: colorF2F2F2,
           highlightColor: colorWhite,
           child: Container(
-            decoration: BoxDecoration(color: colorF2F2F2, borderRadius: BorderRadius.circular(16.r)),
+            decoration: BoxDecoration(
+              color: colorF2F2F2,
+              borderRadius: BorderRadius.circular(16.r),
+            ),
           ),
         ),
       ),
@@ -491,7 +632,11 @@ class _ResultsArea extends StatelessWidget {
             TextWidget(
               text: state.errorMessage!,
               textAlign: TextAlign.center,
-              textStyle: BaseTextStyle.text400.copyWith(fontSize: 13.sp, color: color79747E, height: 1.5),
+              textStyle: BaseTextStyle.text400.copyWith(
+                fontSize: 13.sp,
+                color: color79747E,
+                height: 1.5,
+              ),
             ),
           ],
         ),
@@ -510,7 +655,10 @@ class _ResultsArea extends StatelessWidget {
           heightBox(12.h),
           TextWidget(
             text: l10n.matchNoResults,
-            textStyle: BaseTextStyle.text500.copyWith(fontSize: 14.sp, color: color79747E),
+            textStyle: BaseTextStyle.text500.copyWith(
+              fontSize: 14.sp,
+              color: color79747E,
+            ),
           ),
         ],
       ),
@@ -521,14 +669,113 @@ class _ResultsArea extends StatelessWidget {
 
   Widget _buildProductGrid(BuildContext context) {
     final products = state.products;
+    final detectedColor = state.detectedColor;
+    final matchScoresMap = state.matchScoresMap;
+
+    final parsedPrimaryColor = parseHexColor(detectedColor?.primaryHex);
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        // Detected Color Header Card
+        if (detectedColor != null &&
+            (parsedPrimaryColor != null || detectedColor.colorFamily != null))
+          Container(
+            margin: EdgeInsets.fromLTRB(20.w, 12.h, 20.w, 4.h),
+            padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 10.h),
+            decoration: BoxDecoration(
+              color: colorF7F7F7,
+              borderRadius: BorderRadius.circular(12.r),
+              border: Border.all(color: colorE7E3DA),
+            ),
+            child: Row(
+              children: [
+                if (parsedPrimaryColor != null)
+                  Container(
+                    width: 28.r,
+                    height: 28.r,
+                    decoration: BoxDecoration(
+                      color: parsedPrimaryColor,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Colors.black26, width: 1),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.08),
+                          blurRadius: 4,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
+                    ),
+                  ),
+                if (parsedPrimaryColor != null) widthBox(10.w),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      TextWidget(
+                        text: 'DETECTED THREAD COLOR',
+                        textStyle: BaseTextStyle.text600.copyWith(
+                          fontSize: 10.sp,
+                          color: color79747E,
+                          letterSpacing: 0.5,
+                        ),
+                      ),
+                      heightBox(2.h),
+                      Row(
+                        children: [
+                          if (detectedColor.colorFamily != null)
+                            TextWidget(
+                              text: detectedColor.colorFamily!.toUpperCase(),
+                              textStyle: BaseTextStyle.text700.copyWith(
+                                fontSize: 13.sp,
+                                color: color09064A,
+                              ),
+                            ),
+                          if (parsedPrimaryColor != null) ...[
+                            widthBox(6.w),
+                            TextWidget(
+                              text: '(${detectedColor.primaryHex})',
+                              textStyle: BaseTextStyle.text400.copyWith(
+                                fontSize: 12.sp,
+                                color: color79747E,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                if (detectedColor.isMulticolor == true)
+                  Container(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: 8.w,
+                      vertical: 4.h,
+                    ),
+                    decoration: BoxDecoration(
+                      color: colorCEAB8D.withValues(alpha: 0.15),
+                      borderRadius: BorderRadius.circular(6.r),
+                    ),
+                    child: TextWidget(
+                      text: 'Multicolor',
+                      textStyle: BaseTextStyle.text600.copyWith(
+                        fontSize: 11.sp,
+                        color: colorCEAB8D,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ).animate().fadeIn(duration: 300.ms).slideY(begin: -0.1, end: 0),
+
         Padding(
-          padding: EdgeInsets.fromLTRB(20.w, 16.h, 20.w, 10.h),
+          padding: EdgeInsets.fromLTRB(20.w, 12.h, 20.w, 10.h),
           child: TextWidget(
             text: l10n.matchResultsTitle(products.length),
-            textStyle: BaseTextStyle.text600.copyWith(fontSize: 15.sp, color: color09064A),
+            textStyle: BaseTextStyle.text600.copyWith(
+              fontSize: 15.sp,
+              color: color09064A,
+            ),
           ).animate().fadeIn(duration: 300.ms),
         ),
         Expanded(
@@ -542,10 +789,21 @@ class _ResultsArea extends StatelessWidget {
               mainAxisExtent: 260.h,
             ),
             itemCount: products.length,
-            itemBuilder: (context, index) => _ProductCard(product: products[index], index: index, products: products)
-                .animate(delay: Duration(milliseconds: 40 * index))
-                .fadeIn(duration: 300.ms)
-                .slideY(begin: 0.15, end: 0, curve: Curves.easeOut),
+            itemBuilder: (context, index) {
+              final prod = products[index];
+              final matchScore = prod.id != null
+                  ? matchScoresMap[prod.id!]
+                  : null;
+              return _ProductCard(
+                    product: prod,
+                    index: index,
+                    products: products,
+                    matchScore: matchScore,
+                  )
+                  .animate(delay: Duration(milliseconds: 40 * index))
+                  .fadeIn(duration: 300.ms)
+                  .slideY(begin: 0.15, end: 0, curve: Curves.easeOut);
+            },
           ),
         ),
       ],
@@ -556,43 +814,99 @@ class _ResultsArea extends StatelessWidget {
 // ── Product card ──────────────────────────────────────────────────────────────
 
 class _ProductCard extends StatelessWidget {
-  const _ProductCard({required this.product, required this.index, required this.products});
+  const _ProductCard({
+    required this.product,
+    required this.index,
+    required this.products,
+    this.matchScore,
+  });
 
   final ProductListData product;
   final int index;
   final List<ProductListData> products;
+  final MatchScore? matchScore;
 
   @override
   Widget build(BuildContext context) {
     final String imageUrl = product.displayThumbnailUrl;
+    final confidence = matchScore?.displayConfidence;
+    final confText = confidence == null ? context.feedbackLabels.unavailable : '$confidence% Match';
 
     return GestureDetector(
       onTap: () => navigate(
-        enterPage: ProductReelScreen(productList: products, initialIndex: index),
+        enterPage: ProductReelScreen(
+          productList: products,
+          initialIndex: index,
+        ),
       ),
       child: Container(
-        decoration: BoxDecoration(color: colorF7F7F7, borderRadius: BorderRadius.circular(16.r)),
+        decoration: BoxDecoration(
+          color: colorF7F7F7,
+          borderRadius: BorderRadius.circular(16.r),
+        ),
         padding: const EdgeInsets.all(10),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(13.r),
-              child: imageUrl.isEmpty
-                  ? Container(height: 160.h, width: double.infinity, color: colorE6E6E6)
-                  : AppCachedImage(imageUrl: imageUrl, fit: BoxFit.cover, width: double.infinity, height: 160.h),
+            Stack(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(13.r),
+                  child: imageUrl.isEmpty
+                      ? Container(
+                          height: 160.h,
+                          width: double.infinity,
+                          color: colorE6E6E6,
+                        )
+                      : AppCachedImage(
+                          imageUrl: imageUrl,
+                          fit: BoxFit.cover,
+                          width: double.infinity,
+                          height: 160.h,
+                          useMemCache: true,
+                          memCacheWidth: 480,
+                        ),
+                ),
+                Positioned(
+                  top: 8.h,
+                  left: 8.w,
+                  right: 8.w,
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Container(
+                      padding: EdgeInsets.symmetric(horizontal: 7.w, vertical: 3.h),
+                      decoration: BoxDecoration(
+                        color: color09064A.withValues(alpha: 0.85),
+                        borderRadius: BorderRadius.circular(6.r),
+                      ),
+                      child: TextWidget(
+                        text: confText,
+                        maxLines: 1,
+                        textOverflow: TextOverflow.ellipsis,
+                        textStyle: BaseTextStyle.text600.copyWith(fontSize: 10.sp, color: colorWhite),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
             heightBox(12.h),
             TextWidget(
               text: product.company?.name,
-              textStyle: BaseTextStyle.text400.copyWith(fontSize: 14.sp, color: color79747E),
+              textStyle: BaseTextStyle.text400.copyWith(
+                fontSize: 14.sp,
+                color: color79747E,
+              ),
             ),
             heightBox(8.h),
             TextWidget(
               maxLines: 2,
               textOverflow: TextOverflow.ellipsis,
               text: product.name,
-              textStyle: BaseTextStyle.text600.copyWith(fontSize: 14.sp, color: color09064A),
+              textStyle: BaseTextStyle.text600.copyWith(
+                fontSize: 14.sp,
+                color: color09064A,
+              ),
             ),
           ],
         ),
@@ -604,7 +918,12 @@ class _ProductCard extends StatelessWidget {
 // ── Action button ─────────────────────────────────────────────────────────────
 
 class _ActionButton extends StatelessWidget {
-  const _ActionButton({required this.icon, required this.label, required this.isDark, required this.onTap});
+  const _ActionButton({
+    required this.icon,
+    required this.label,
+    required this.isDark,
+    required this.onTap,
+  });
 
   final IconData icon;
   final String label;
@@ -623,7 +942,10 @@ class _ActionButton extends StatelessWidget {
         duration: const Duration(milliseconds: 200),
         child: Container(
           height: 46.h,
-          decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(12.r)),
+          decoration: BoxDecoration(
+            color: bg,
+            borderRadius: BorderRadius.circular(12.r),
+          ),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
@@ -631,7 +953,10 @@ class _ActionButton extends StatelessWidget {
               widthBox(6.w),
               TextWidget(
                 text: label,
-                textStyle: BaseTextStyle.text600.copyWith(fontSize: 13.sp, color: fg),
+                textStyle: BaseTextStyle.text600.copyWith(
+                  fontSize: 13.sp,
+                  color: fg,
+                ),
               ),
             ],
           ),
@@ -644,7 +969,11 @@ class _ActionButton extends StatelessWidget {
 // ── Sheet option ──────────────────────────────────────────────────────────────
 
 class _SheetOption extends StatelessWidget {
-  const _SheetOption({required this.icon, required this.label, required this.onTap});
+  const _SheetOption({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
 
   final IconData icon;
   final String label;
@@ -667,7 +996,10 @@ class _SheetOption extends StatelessWidget {
             heightBox(8.h),
             TextWidget(
               text: label,
-              textStyle: BaseTextStyle.text500.copyWith(fontSize: 13.sp, color: color09064A),
+              textStyle: BaseTextStyle.text500.copyWith(
+                fontSize: 13.sp,
+                color: color09064A,
+              ),
             ),
           ],
         ),

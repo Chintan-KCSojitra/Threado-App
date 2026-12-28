@@ -8,18 +8,22 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:thredo/api/dio_helper.dart';
 import 'package:thredo/app_config.dart';
+import 'package:thredo/localization/feedback_labels.dart';
 import 'package:thredo/model/product_list_response.dart' hide Colors;
 import 'package:thredo/res/color.dart';
 import 'package:thredo/res/image.dart';
 import 'package:thredo/res/strings.dart';
 import 'package:thredo/res/style.dart';
+import 'package:thredo/services/event_service.dart';
 import 'package:thredo/services/screenshot_detector.dart';
 import 'package:thredo/utils/navigation_utils.dart';
+import 'package:thredo/utils/web_uri.dart';
 import 'package:thredo/view/company/company_profile_screen.dart';
 import 'package:thredo/view/productDetail/cubit/product_detail_cubit.dart';
 import 'package:thredo/view/productDetail/cubit/product_detail_state.dart';
 import 'package:thredo/view/productDetail/widgets/product_detail_image_loader.dart';
 import 'package:thredo/view/productDetail/widgets/product_detail_zoomable_image.dart';
+import 'package:thredo/view/wishlist/wishlist_button.dart';
 import 'package:thredo/widget/app_cached_image.dart';
 import 'package:thredo/widget/app_loader.dart';
 import 'package:thredo/widget/common_widgets.dart';
@@ -53,18 +57,20 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
 
   /// Whether the user is currently zoomed in on an image (scale > 1).
   bool _isZoomed = false;
+  int _mediaRequestId = 0;
 
   @override
   void initState() {
     super.initState();
     _cubit = ProductDetailCubit(widget.productData);
+    _cubit.wishlist.ensureLoaded();
     _pageController = PageController(initialPage: 0);
     if (_cubit.dataState.mediaList.isNotEmpty) {
       _handleMedia(0);
     }
     _prefetchProductImages();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
+      if (!mounted || !_cubit.isSessionActive) return;
       ProductDetailImageLoader.precacheInContext(
         context,
         _cubit.dataState.firstImageUrl,
@@ -83,20 +89,30 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
   }
 
   Future<void> _initScreenshotListener() async {
-    _subscription = await ScreenshotDetector.listen((event) {
-      debugPrint('Screenshot Captured: $event');
+    final subscription = await ScreenshotDetector.listen((event) {
+      if (!mounted || !_cubit.isSessionActive) return;
       final productId = widget.productData.id ?? '';
-      if (productId.isEmpty) return;
-      _logProductEvent(eventType: 'product_screen_shot', productId: productId);
+      final companyId = widget.productData.companyId;
+      EventService.trackEvent(
+        eventType: 'screenshot',
+        productId: productId.isNotEmpty ? productId : null,
+        companyId: companyId,
+        screen: 'product_detail',
+      );
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Screenshot Captured!')));
       }
     });
+    if (!mounted || !_cubit.isSessionActive) {
+      await subscription.cancel();
+      return;
+    }
+    _subscription = subscription;
   }
 
   /// POST /api/v1/user/events/
   Future<void> _logProductEvent({required String eventType, required String productId}) async {
-    if (productId.isEmpty) return;
+    if (!_cubit.isSessionActive || productId.isEmpty) return;
     try {
       await DioHelper.postData(
         url: ApiConfig.logEventEP,
@@ -112,27 +128,53 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
     final state = _cubit.dataState;
     if (index < 0 || index >= state.mediaList.length) return;
 
+    final requestId = ++_mediaRequestId;
     _cubit.setVideoError(false);
     _cubit.setVideoLoading(false);
 
-    if (_videoController != null) {
-      await _videoController!.pause();
-      await _videoController!.dispose();
-      _videoController = null;
+    final oldController = _videoController;
+    _videoController = null;
+    if (oldController != null) {
+      try {
+        await oldController.pause();
+      } catch (_) {}
+      try {
+        await oldController.dispose();
+      } catch (_) {}
     }
 
-    if (state.mediaList[index].type != ProductMediaType.video) return;
+    if (!mounted || requestId != _mediaRequestId) return;
+
+    final media = state.mediaList[index];
+    final mediaUrl = media.url.trim();
+    if (media.type != ProductMediaType.video || mediaUrl.isEmpty) return;
+
+    final uri = Uri.tryParse(mediaUrl);
+    if (uri == null) {
+      _cubit.setVideoError(true);
+      return;
+    }
 
     _cubit.setVideoLoading(true);
+    final controller = VideoPlayerController.networkUrl(uri);
     try {
-      _videoController = VideoPlayerController.networkUrl(Uri.parse(state.mediaList[index].url));
-      await _videoController!.initialize();
-      await _videoController!.setLooping(true);
-      await _videoController!.play();
+      await controller.initialize();
+      if (!mounted || requestId != _mediaRequestId) {
+        await controller.dispose();
+        return;
+      }
+      _videoController = controller;
+      await controller.setLooping(true);
+      await controller.play();
     } catch (_) {
-      _cubit.setVideoError(true);
+      try {
+        await controller.dispose();
+      } catch (_) {}
+      if (mounted && requestId == _mediaRequestId) {
+        _cubit.setVideoError(true);
+      }
     } finally {
-      if (mounted) {
+      if (mounted && requestId == _mediaRequestId) {
         _cubit.setVideoLoading(false);
       }
     }
@@ -140,8 +182,10 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
 
   @override
   void dispose() {
+    _mediaRequestId++;
     _subscription?.cancel();
     _videoController?.dispose();
+    _videoController = null;
     _imageTransformController.dispose();
     _pageController.dispose();
     _cubit.close();
@@ -180,6 +224,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                           physics: _isZoomed ? const NeverScrollableScrollPhysics() : const ClampingScrollPhysics(),
                           itemCount: state.mediaList.length,
                           onPageChanged: (index) {
+                            if (!_cubit.isSessionActive) return;
                             _resetImageZoom();
                             _cubit.onPageChanged(index);
                             _handleMedia(index);
@@ -205,28 +250,22 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                 Positioned(
                   right: 16.w,
                   top: topPadding + 8.h,
-                  child: GestureDetector(
-                    onTap: _cubit.onWishlistTap,
-                    child: Container(
-                      padding: EdgeInsets.all(10.w),
-                      decoration: BoxDecoration(
-                        color: colorWhite,
-                        borderRadius: BorderRadius.circular(12.r),
-                        boxShadow: [
-                          BoxShadow(
-                            color: color010103.withValues(alpha: 0.15),
-                            blurRadius: 8,
-                            offset: const Offset(0, 4),
-                          ),
-                        ],
-                      ),
-                      child: state.isWishlistLoading
-                          ? const AppLoader.small(accentColor: color010103)
-                          : Icon(
-                              state.isLiked ? Icons.favorite : Icons.favorite_border,
-                              size: 24.sp,
-                              color: state.isLiked ? Colors.red : color010103,
-                            ),
+                  child: WishlistButton(
+                    cubit: _cubit.wishlist,
+                    productId: state.product.id,
+                    size: 24.sp,
+                    padding: 10.w,
+                    emptyColor: color010103,
+                    decoration: BoxDecoration(
+                      color: colorWhite,
+                      borderRadius: BorderRadius.circular(12.r),
+                      boxShadow: [
+                        BoxShadow(
+                          color: color010103.withValues(alpha: 0.15),
+                          blurRadius: 8,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
                     ),
                   ),
                 ).animate().fadeIn(delay: 80.ms, duration: 260.ms).slideY(begin: -0.2, end: 0),
@@ -310,13 +349,15 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                           ),
                         ),
                       ),*/
-                      heightBox(16.h),
-                      _buildRightMenuButton(
-                        iconData: Icons.view_in_ar_rounded,
-                        onTap: () {
-                          navigate(enterPage: ARMatchScreen(productImageUrl: state.firstImageUrl));
-                        },
-                      ),
+                      if (webUri(state.firstImageUrl) != null) ...[
+                        heightBox(16.h),
+                        _buildRightMenuButton(
+                          iconData: Icons.view_in_ar_rounded,
+                          onTap: () {
+                            navigate(enterPage: ARMatchScreen(productImageUrl: state.firstImageUrl));
+                          },
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -410,13 +451,9 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                                     child: SvgPicture.asset(SVGImages.icLocation, width: 20.w),
                                   ),
                                 ),
-                              if (state.product.company?.facebookUrl != null &&
-                                  state.product.company!.facebookUrl!.isNotEmpty)
+                              if (webUri(state.product.company?.facebookUrl, allowBareDomain: true) != null)
                                 GestureDetector(
-                                  onTap: () {
-                                    final uri = Uri.parse(state.product.company!.facebookUrl!);
-                                    openSocialApp(appUri: uri, webUri: uri);
-                                  },
+                                  onTap: () => _openExternalUrl(state.product.company?.facebookUrl),
                                   child: Container(
                                     padding: EdgeInsets.all(8.w),
                                     decoration: BoxDecoration(
@@ -433,13 +470,9 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                                     child: SvgPicture.asset(SVGImages.icFacebook, width: 20.w),
                                   ),
                                 ),
-                              if (state.product.company?.instagramUrl != null &&
-                                  state.product.company!.instagramUrl!.isNotEmpty)
+                              if (webUri(state.product.company?.instagramUrl, allowBareDomain: true) != null)
                                 GestureDetector(
-                                  onTap: () {
-                                    final uri = Uri.parse(state.product.company!.instagramUrl!);
-                                    openSocialApp(appUri: uri, webUri: uri);
-                                  },
+                                  onTap: () => _openExternalUrl(state.product.company?.instagramUrl),
                                   child: Container(
                                     padding: EdgeInsets.all(8.w),
                                     decoration: BoxDecoration(
@@ -456,13 +489,9 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                                     child: Image.asset(PNGImages.imgInstagram, width: 20.w),
                                   ),
                                 ),
-                              if (state.product.company?.twitterUrl != null &&
-                                  state.product.company!.twitterUrl!.isNotEmpty)
+                              if (webUri(state.product.company?.twitterUrl, allowBareDomain: true) != null)
                                 GestureDetector(
-                                  onTap: () {
-                                    final uri = Uri.parse(state.product.company!.twitterUrl!);
-                                    openSocialApp(appUri: uri, webUri: uri);
-                                  },
+                                  onTap: () => _openExternalUrl(state.product.company?.twitterUrl),
                                   child: Container(
                                     padding: EdgeInsets.all(8.w),
                                     decoration: BoxDecoration(
@@ -479,13 +508,9 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                                     child: Icon(Icons.alternate_email, size: 20.w, color: colorBlack),
                                   ),
                                 ),
-                              if (state.product.company?.youtubeUrl != null &&
-                                  state.product.company!.youtubeUrl!.isNotEmpty)
+                              if (webUri(state.product.company?.youtubeUrl, allowBareDomain: true) != null)
                                 GestureDetector(
-                                  onTap: () {
-                                    final uri = Uri.parse(state.product.company!.youtubeUrl!);
-                                    openSocialApp(appUri: uri, webUri: uri);
-                                  },
+                                  onTap: () => _openExternalUrl(state.product.company?.youtubeUrl),
                                   child: Container(
                                     padding: EdgeInsets.all(8.w),
                                     decoration: BoxDecoration(
@@ -502,13 +527,9 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                                     child: Icon(Icons.play_circle_fill, size: 20.w, color: Colors.red),
                                   ),
                                 ),
-                              if (state.product.company?.linkedinUrl != null &&
-                                  state.product.company!.linkedinUrl!.isNotEmpty)
+                              if (webUri(state.product.company?.linkedinUrl, allowBareDomain: true) != null)
                                 GestureDetector(
-                                  onTap: () {
-                                    final uri = Uri.parse(state.product.company!.linkedinUrl!);
-                                    openSocialApp(appUri: uri, webUri: uri);
-                                  },
+                                  onTap: () => _openExternalUrl(state.product.company?.linkedinUrl),
                                   child: Container(
                                     padding: EdgeInsets.all(8.w),
                                     decoration: BoxDecoration(
@@ -738,11 +759,21 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
     );
   }
 
+  Future<void> _openExternalUrl(String? rawUrl) async {
+    final uri = webUri(rawUrl, allowBareDomain: true);
+    if (uri == null) return;
+    await openSocialApp(appUri: uri, webUri: uri);
+  }
+
   Future<void> openSocialApp({required Uri appUri, required Uri webUri}) async {
-    if (await canLaunchUrl(appUri)) {
-      await launchUrl(appUri, mode: LaunchMode.externalApplication);
-    } else {
-      await launchUrl(webUri, mode: LaunchMode.externalApplication);
+    try {
+      if (await canLaunchUrl(appUri)) {
+        await launchUrl(appUri, mode: LaunchMode.externalApplication);
+      } else if (await canLaunchUrl(webUri)) {
+        await launchUrl(webUri, mode: LaunchMode.externalApplication);
+      }
+    } catch (e) {
+      debugPrint('External link unavailable (${e.runtimeType}).');
     }
   }
 
@@ -811,11 +842,15 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
   Future<void> _handleDirectWhatsappChat(ProductDetailStateData state, BuildContext context) async {
     final productId = state.product.id ?? '';
 
+    if (!_cubit.isSessionActive) return;
     // 1. Log whatsapp_button_click event
     _logProductEvent(eventType: 'whatsapp_button_click', productId: productId);
 
-    // 2. Read supplier / company WhatsApp number (or phone fallback)
-    final rawNumber = state.product.company?.whatsappNumber ?? state.product.company?.phone;
+    // Prefer a valid WhatsApp destination, then fall back to the company phone.
+    final rawNumber = WhatsappUtils.firstUsablePhoneNumber([
+      state.product.company?.whatsappNumber,
+      state.product.company?.phone,
+    ]);
 
     // 3. Generate pre-filled inquiry message
     final message = WhatsappUtils.buildInquiryMessage(
@@ -824,13 +859,16 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
       productId: productId,
     );
 
-    // 4. Launch WhatsApp (with image if available)
-    final launched = await WhatsappUtils.shareToWhatsAppWithImage(
+    // 4. Open WhatsApp with the inquiry message.
+    final launched = await WhatsappUtils.shareProductInquiryToWhatsApp(
       phoneNumber: rawNumber ?? '',
       message: message,
-      imageUrl: state.firstImageUrl,
+      productId: productId.isEmpty ? null : productId,
+      companyId: state.product.company?.id,
+      screen: 'product_detail',
     );
 
+    if (!mounted || !_cubit.isSessionActive) return;
     if (launched) {
       _logProductEvent(eventType: 'whatsapp_open_success', productId: productId);
     } else {
@@ -838,12 +876,12 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
       if (normalized.isEmpty) {
         _logProductEvent(eventType: 'invalid_company_number', productId: productId);
         if (context.mounted) {
-          showMessage(message: 'Supplier WhatsApp number not available.');
+          showMessage(message: context.feedbackLabels.missingContact);
         }
       } else {
         _logProductEvent(eventType: 'whatsapp_open_failed', productId: productId);
         if (context.mounted) {
-          showMessage(message: 'Could not launch WhatsApp.');
+          showMessage(message: context.feedbackLabels.contactFailed);
         }
       }
     }

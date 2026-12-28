@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_svg/svg.dart';
-import '../../widget/text_widget.dart';
+import 'text_widget.dart';
 import '../res/color.dart';
 import '../res/strings.dart';
 import 'app_loader.dart';

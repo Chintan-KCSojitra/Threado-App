@@ -4,17 +4,18 @@ class CompanyReviewsResponse {
   CompanyReviewsResponse({this.success, this.message, this.data, this.pagination});
 
   CompanyReviewsResponse.fromJson(dynamic json) {
-    success = json['success'];
-    message = json['message'];
-    if (json['data'] != null) {
+    if (json is! Map) return;
+    success = json['success'] is bool ? json['success'] as bool : null;
+    message = json['message']?.toString();
+    if (json['data'] is List) {
       data = [];
-      json['data'].forEach((v) {
-        data?.add(CompanyReview.fromJson(v));
-      });
+      for (final v in (json['data'] as List)) {
+        if (v is Map) {
+          data?.add(CompanyReview.fromJson(v));
+        }
+      }
     }
-    pagination = json['pagination'] != null
-        ? Pagination.fromJson(json['pagination'])
-        : null;
+    pagination = json['pagination'] is Map ? Pagination.fromJson(json['pagination']) : null;
   }
 
   bool? success;

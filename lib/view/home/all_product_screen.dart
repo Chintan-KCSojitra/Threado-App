@@ -75,25 +75,40 @@ class _AllProductViewState extends BaseStatefulWidgetState<_AllProductView> {
   }
 
   void _onSearchChanged(String value) {
+    context.read<AllProductCubit>().setSearchQuery(value);
     _searchDebounce?.cancel();
     _searchDebounce = Timer(const Duration(milliseconds: 400), () {
-      if (!mounted) return;
-      context.read<AllProductCubit>().searchProducts(value);
+      if (mounted && _searchController.text == value) _submitSearch();
     });
   }
 
-  void _openFilterSheet() {
+  void _submitSearch() {
+    _searchDebounce?.cancel();
+    context.read<AllProductCubit>().executeSearch();
+    if (_scrollController.hasClients) _scrollController.jumpTo(0);
+  }
+
+  Future<void> _openFilterSheet() async {
+    if (ModalRoute.of(context)?.isCurrent != true) return;
     final cubit = context.read<AllProductCubit>();
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      enableDrag: true,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(16.r))),
-      backgroundColor: colorWhite,
-      barrierColor: colorBlack.withValues(alpha: 0.45),
-      builder: (_) => BlocProvider.value(value: cubit, child: const _FilterBottomSheet()),
+    final applied = await showProductFilterBottomSheet(
+      context,
+      (_) => BlocBuilder<AllProductCubit, AllProductState>(
+        bloc: cubit,
+        builder: (_, state) {
+          if (state is! AllProductStateData) return const SizedBox.shrink();
+          return ProductFilterBottomSheet(
+            filterState: state.filterSheetState,
+            onRetry: () => cubit.fetchFilters(force: true),
+          );
+        },
+      ),
     );
+    if (!mounted || !cubit.isSessionActive || applied == null) return;
+    _searchDebounce?.cancel();
+    final loading = cubit.applyFilters(applied);
+    if (_scrollController.hasClients) _scrollController.jumpTo(0);
+    await loading;
   }
 
   @override
@@ -129,6 +144,7 @@ class _AllProductViewState extends BaseStatefulWidgetState<_AllProductView> {
                       hint: 'Search products…',
                       textInputAction: TextInputAction.search,
                       onChanged: _onSearchChanged,
+                      onFieldSubmitted: (_) => _submitSearch(),
                       suffixIconWidget: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
@@ -146,12 +162,16 @@ class _AllProductViewState extends BaseStatefulWidgetState<_AllProductView> {
                             GestureDetector(
                               onTap: () {
                                 _searchController.clear();
-                                context.read<AllProductCubit>().searchProducts('');
+                                context.read<AllProductCubit>().setSearchQuery('');
+                                _submitSearch();
                               },
                               child: Icon(Icons.close_rounded, size: 20.sp, color: color79747E),
                             ),
                           SizedBox(width: 8.w),
-                          SvgPicture.asset(SVGImages.icSearch, width: 20.w, height: 20.w),
+                          GestureDetector(
+                            onTap: _submitSearch,
+                            child: SvgPicture.asset(SVGImages.icSearch, width: 20.w, height: 20.w),
+                          ),
                           SizedBox(width: 14.w),
                         ],
                       ),
@@ -164,7 +184,10 @@ class _AllProductViewState extends BaseStatefulWidgetState<_AllProductView> {
           Expanded(
             child: RefreshIndicator(
               color: colorCEAB8D,
-              onRefresh: () => context.read<AllProductCubit>().refreshProducts(),
+              onRefresh: () {
+                _searchDebounce?.cancel();
+                return context.read<AllProductCubit>().refreshProducts();
+              },
               child: BlocBuilder<AllProductCubit, AllProductState>(
                 builder: (context, state) {
                   if (state is! AllProductStateData) return const SizedBox.shrink();
@@ -200,6 +223,11 @@ class _AllProductViewState extends BaseStatefulWidgetState<_AllProductView> {
                           child: Center(
                             child: state.isLoadingMore
                                 ? const AppLoader.small(accentColor: colorCEAB8D)
+                                : state.hasMore
+                                ? TextButton(
+                                    onPressed: context.read<AllProductCubit>().loadMoreProducts,
+                                    child: Text(state.errorMessage == null ? 'Load more' : 'Retry'),
+                                  )
                                 : const SizedBox.shrink(),
                           ),
                         ),
@@ -225,7 +253,7 @@ class _AllProductViewState extends BaseStatefulWidgetState<_AllProductView> {
         mainAxisExtent: 200.h,
       ),
       itemCount: 12,
-      itemBuilder: (_, __) => Shimmer.fromColors(
+      itemBuilder: (_, _) => Shimmer.fromColors(
         baseColor: const Color(0xFFEEEEEE),
         highlightColor: const Color(0xFFF8F8F8),
         child: const ColoredBox(color: Colors.white),
@@ -244,6 +272,7 @@ class _AllProductViewState extends BaseStatefulWidgetState<_AllProductView> {
             text: state.errorMessage ?? 'No products found',
             textStyle: BaseTextStyle.text400.copyWith(fontSize: 14.sp, color: color79747E),
           ),
+          if (state.errorMessage != null) TextButton(onPressed: _submitSearch, child: const Text('Retry')),
         ],
       ),
     );
@@ -268,31 +297,14 @@ class _ProductTile extends StatelessWidget {
         color: colorF8F8F8,
         child: url.isEmpty
             ? const ColoredBox(color: colorD9D9D9)
-            : AppCachedImage(imageUrl: url, fit: BoxFit.cover, showShimmer: true),
+            : AppCachedImage(
+                imageUrl: url,
+                fit: BoxFit.cover,
+                useMemCache: true,
+                memCacheWidth: 400,
+                showShimmer: true,
+              ),
       ),
-    );
-  }
-}
-
-class _FilterBottomSheet extends StatelessWidget {
-  const _FilterBottomSheet();
-
-  @override
-  Widget build(BuildContext context) {
-    return BlocBuilder<AllProductCubit, AllProductState>(
-      builder: (context, state) {
-        if (state is! AllProductStateData) return const SizedBox.shrink();
-        final cubit = context.read<AllProductCubit>();
-        return ProductFilterBottomSheet(
-          filterState: state.filterSheetState,
-          onRetry: () => cubit.fetchFilters(force: true),
-          onReset: cubit.resetFilterSelections,
-          onApply: cubit.applyFilters,
-          onToggleCompany: cubit.toggleCompanyFilter,
-          onToggleColor: cubit.toggleColorFilter,
-          onToggleMaterial: cubit.toggleMaterialFilter,
-        );
-      },
     );
   }
 }

@@ -83,6 +83,9 @@ class AppLocalizationsHi extends AppLocalizations {
   String get navCategories => 'श्रेणियाँ';
 
   @override
+  String get navShadeCard => 'Shade Cards';
+
+  @override
   String get navCompany => 'कंपनी';
 
   @override
@@ -323,4 +326,27 @@ class AppLocalizationsHi extends AppLocalizations {
   String matchResultsTitle(int count) {
     return '$count मिलते-जुलते धागे मिले';
   }
+
+  @override
+  String get appUpdateTitle => 'अपडेट उपलब्ध है';
+
+  @override
+  String get appUpdateMessage =>
+      'बेहतर प्रदर्शन और नई सुविधाओं के साथ Threado का नया संस्करण उपलब्ध है। नवीनतम अनुभव के लिए कृपया ऐप अपडेट करें।';
+
+  @override
+  String get currentVersion => 'वर्तमान';
+
+  @override
+  String get latestVersion => 'नवीनतम';
+
+  @override
+  String get updateNow => 'अभी अपडेट करें';
+
+  @override
+  String get later => 'बाद में';
+
+  @override
+  String get couldNotOpenStore =>
+      'ऐप स्टोर नहीं खुल सका। कृपया मैन्युअल रूप से अपडेट करें।';
 }
