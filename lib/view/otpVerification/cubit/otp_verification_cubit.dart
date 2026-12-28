@@ -5,7 +5,6 @@ import 'package:pin_code_fields/pin_code_fields.dart';
 import 'package:thredo/api/dio_helper.dart';
 import 'package:thredo/app_config.dart';
 import 'package:thredo/model/login_response.dart';
-import 'package:thredo/res/strings.dart';
 import 'package:thredo/utils/helper.dart';
 import 'package:thredo/utils/shared_preference_util.dart';
 import 'package:thredo/view/otpVerification/cubit/otp_verification_state.dart';
@@ -16,87 +15,100 @@ class OtpVerificationCubit extends Cubit<OtpVerificationState> {
   }
 
   final String phoneNumber;
+  final int _initialGeneration = SharedPreferenceUtil.generation;
+  int? _signedInGeneration;
+
+  bool get ownsSession =>
+      _signedInGeneration == SharedPreferenceUtil.generation && SharedPreferenceUtil.isAuthenticated;
+  bool get _canAuthenticate =>
+      !isClosed && !SharedPreferenceUtil.isAuthenticated && _initialGeneration == SharedPreferenceUtil.generation;
+
   final PinInputController otpController = PinInputController();
   Timer? _timer;
 
   OtpVerificationStateData get _stateData => state as OtpVerificationStateData;
 
+  void _safeEmit(OtpVerificationState newState) {
+    if (!isClosed) emit(newState);
+  }
+
   void _startResendTimer() {
     _timer?.cancel();
-    emit(_stateData.copyWith(secondsLeft: 60));
+    final elapsed = Stopwatch()..start();
+    _safeEmit(_stateData.copyWith(secondsLeft: 60));
     _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      final seconds = _stateData.secondsLeft;
-      if (seconds <= 0) {
+      if (isClosed) {
         timer.cancel();
         return;
       }
-      emit(_stateData.copyWith(secondsLeft: seconds - 1));
+      final seconds = 60 - elapsed.elapsed.inSeconds;
+      if (seconds <= 0) timer.cancel();
+      _safeEmit(_stateData.copyWith(secondsLeft: seconds > 0 ? seconds : 0));
     });
   }
 
   Future<void> resendOtp() async {
-    if (!_stateData.canResend) return;
-    emit(_stateData.copyWith(isResending: true));
+    if (!_canAuthenticate || !_stateData.canResend) return;
+    _safeEmit(_stateData.copyWith(isResending: true));
     try {
       final response = await DioHelper.postData(url: ApiConfig.resendOtpEP, data: {'phone': phoneNumber});
-      if (response.statusCode == 200 || response.statusCode == 201) {
-        final message = response.data is Map<String, dynamic>
-            ? (response.data['message']?.toString() ?? response.data['data']?.toString() ?? 'OTP sent successfully')
-            : 'OTP sent successfully';
-        showMessage(message: message, type: 'success');
-        emit(_stateData.copyWith(isResending: false));
+      if (!_canAuthenticate) return;
+      if (LoginResponse.otpSent(response.statusCode, response.data)) {
         _startResendTimer();
+        showMessage(message: 'OTP sent successfully.', type: 'success');
+      } else if (response.statusCode == 429) {
+        showMessage(message: LoginResponse.otpThrottled);
       } else {
-        final message = response.data is Map<String, dynamic>
-            ? (response.data['detail']?.toString() ?? response.data['message']?.toString() ?? 'Failed to resend OTP')
-            : 'Failed to resend OTP';
-        showMessage(message: message);
-        emit(_stateData.copyWith(isResending: false));
+        showMessage(message: 'Could not resend OTP. Please try again.');
       }
-    } catch (error) {
-      showMessage(message: error.toString());
-      emit(_stateData.copyWith(isResending: false));
+    } catch (_) {
+      if (_canAuthenticate) showMessage(message: 'Could not resend OTP. Please try again.');
+    } finally {
+      if (!isClosed) _safeEmit(_stateData.copyWith(isResending: false));
     }
   }
 
-  Future<bool> verifyOtp() async {
+  Future<bool> verifyOtp({bool Function()? isCurrent}) async {
+    bool active() => _canAuthenticate && (isCurrent?.call() ?? true);
+    if (!active() || _stateData.isVerifying || _stateData.isResending) return false;
     final otp = otpController.text.trim();
-    if (otp.length < 6) {
-      showMessage(message: 'Please enter valid 6-digit OTP');
+    if (!RegExp(r'^[0-9]{6}$').hasMatch(otp)) {
+      showMessage(message: 'Please enter a valid 6-digit OTP');
       return false;
     }
 
-    emit(_stateData.copyWith(isVerifying: true));
+    _safeEmit(_stateData.copyWith(isVerifying: true));
     try {
       final response = await DioHelper.postData(url: ApiConfig.verifyOtpEP, data: {'phone': phoneNumber, 'otp': otp});
-
-      if (response.statusCode == 200 || response.statusCode == 201) {
-        final loginResponse = LoginResponse.fromJson(response.data);
-        if (loginResponse.success == true && loginResponse.data != null) {
-          await SharedPreferenceUtil.saveUserData(userData: loginResponse.data);
-          await SharedPreferenceUtil.putValue(kPrefIsLogin, true);
-          await SharedPreferenceUtil.putValue(kPrefDeviceToken, loginResponse.data?.accessToken ?? '');
-          showMessage(message: loginResponse.message ?? 'Logged in successfully.', type: 'success');
-          emit(_stateData.copyWith(isVerifying: false));
-          return true;
-        }
-
-        final message = loginResponse.message ?? 'OTP verification failed';
-        showMessage(message: message);
-        emit(_stateData.copyWith(isVerifying: false));
+      if (!active()) return false;
+      final result = LoginResponse.fromJson(response.data);
+      final user = result.data;
+      if ((response.statusCode != 200 && response.statusCode != 201) ||
+          result.success != true ||
+          user == null ||
+          !user.hasUsableSession) {
+        showMessage(message: 'OTP verification failed. Please try again.');
         return false;
       }
 
-      final message = response.data is Map<String, dynamic>
-          ? (response.data['detail']?.toString() ?? response.data['message']?.toString() ?? 'OTP verification failed')
-          : 'OTP verification failed';
-      showMessage(message: message);
-      emit(_stateData.copyWith(isVerifying: false));
+      final committed = await SharedPreferenceUtil.commitSession(
+        user,
+        expectedGeneration: _initialGeneration,
+        active: active,
+      );
+      if (!committed ||
+          isClosed ||
+          !SharedPreferenceUtil.isAuthenticated ||
+          SharedPreferenceUtil.generation != _initialGeneration + 1) {
+        return false;
+      }
+      _signedInGeneration = SharedPreferenceUtil.generation;
+      return true;
+    } catch (_) {
+      if (active()) showMessage(message: 'Could not sign in securely. Please try again.');
       return false;
-    } catch (error) {
-      showMessage(message: error.toString());
-      emit(_stateData.copyWith(isVerifying: false));
-      return false;
+    } finally {
+      if (!isClosed) _safeEmit(_stateData.copyWith(isVerifying: false));
     }
   }
 

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:intl/intl.dart';
+import 'package:thredo/localization/feedback_labels.dart';
 import 'package:thredo/model/company_list_response.dart';
 import 'package:thredo/res/color.dart';
 import 'package:thredo/res/style.dart';
@@ -18,9 +19,9 @@ class CompanyReviewTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final rating = (review.rating ?? 0).toInt().clamp(0, 5);
+    final rating = review.displayRating;
     final reviewText = (review.reviewText ?? '').trim();
-    final userLabel = review.user?.displayName ?? 'User';
+    final userLabel = review.user?.displayName ?? context.feedbackLabels.anonymous;
     final createdAt = review.createdAt;
     String dateLabel = '';
     if (createdAt != null && createdAt.isNotEmpty) {
@@ -69,16 +70,26 @@ class CompanyReviewTile extends StatelessWidget {
             ],
           ),
           SizedBox(height: compact ? 4.h : 6.h),
-          Row(
-            children: List.generate(5, (index) {
-              final filled = index < rating;
-              return Icon(
-                filled ? Icons.star_rounded : Icons.star_outline_rounded,
-                size: compact ? 12.sp : 14.sp,
-                color: filled ? colorCEAB8D : colorD9D9D9,
-              );
-            }),
-          ),
+          if (rating == null)
+            TextWidget(
+              text: context.feedbackLabels.unavailable,
+              maxLines: 1,
+              textOverflow: TextOverflow.ellipsis,
+              textStyle: BaseTextStyle.text400.copyWith(fontSize: 11.sp, color: color79747E),
+            )
+          else
+            Row(
+              children: List.generate(5, (index) {
+                final remaining = rating - index;
+                return Icon(
+                  remaining >= 1
+                      ? Icons.star_rounded
+                      : remaining > 0 ? Icons.star_half_rounded : Icons.star_outline_rounded,
+                  size: compact ? 12.sp : 14.sp,
+                  color: remaining > 0 ? colorCEAB8D : colorD9D9D9,
+                );
+              }),
+            ),
           if (reviewText.isNotEmpty) ...[
             SizedBox(height: compact ? 6.h : 8.h),
             if (compact)

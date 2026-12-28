@@ -3,12 +3,12 @@ class WishListResponse {
 
   WishListResponse.fromJson(dynamic json) {
     if (json is! Map) return;
-    success = json['success'] as bool?;
+    success = json['success'] is bool ? json['success'] as bool : null;
     message = json['message']?.toString();
     if (json['data'] is List) {
       data = [];
       for (final v in (json['data'] as List)) {
-        if (v != null) {
+        if (v is Map) {
           data?.add(WishListData.fromJson(v));
         }
       }
@@ -34,11 +34,12 @@ class WishListData {
   WishListData({this.id, this.userId, this.productId, this.createdAt, this.product});
 
   WishListData.fromJson(dynamic json) {
-    id = json['id'];
-    userId = json['user_id'];
-    productId = json['product_id'];
-    createdAt = json['created_at'];
-    product = json['product'] != null ? Product.fromJson(json['product']) : null;
+    if (json is! Map) return;
+    id = json['id']?.toString();
+    userId = json['user_id']?.toString();
+    productId = json['product_id']?.toString();
+    createdAt = json['created_at']?.toString();
+    product = json['product'] is Map ? Product.fromJson(json['product']) : null;
   }
   String? id;
   String? userId;
@@ -92,42 +93,61 @@ class Product {
   });
 
   Product.fromJson(dynamic json) {
-    id = json['id'];
-    name = json['name'];
-    description = json['description'];
-    price = json['price'];
-    stock = json['stock'];
-    isActive = json['is_active'];
-    companyId = json['company_id'];
-    createdAt = json['created_at'];
-    if (json['media'] != null) {
+    if (json is! Map) return;
+    id = json['id']?.toString();
+    name = json['name']?.toString();
+    description = json['description']?.toString();
+    price = json['price'] is num ? json['price'] as num : num.tryParse(json['price']?.toString() ?? '');
+    stock = json['stock'] is num ? json['stock'] as num : num.tryParse(json['stock']?.toString() ?? '');
+    isActive = json['is_active'] is bool ? json['is_active'] as bool : null;
+    companyId = json['company_id']?.toString();
+    createdAt = json['created_at']?.toString();
+    if (json['images'] is List) {
+      images = [];
+      for (final v in (json['images'] as List)) {
+        if (v is Map) images?.add(Media.fromJson(v));
+      }
+    }
+    if (json['videos'] is List) {
+      videos = [];
+      for (final v in (json['videos'] as List)) {
+        if (v is Map) videos?.add(Media.fromJson(v));
+      }
+    }
+    if (json['media'] is List) {
       media = [];
-      json['media'].forEach((v) {
-        media?.add(Media.fromJson(v));
-      });
+      for (final v in (json['media'] as List)) {
+        if (v is Map) media?.add(Media.fromJson(v));
+      }
     }
-    if (json['colors'] != null) {
+    if (json['colors'] is List) {
       colors = [];
-      json['colors'].forEach((v) {
-        colors?.add(Colors.fromJson(v));
-      });
+      for (final v in (json['colors'] as List)) {
+        if (v is Map) colors?.add(Colors.fromJson(v));
+      }
     }
-    if (json['materials'] != null) {
+    if (json['materials'] is List) {
       materials = [];
-      json['materials'].forEach((v) {
-        materials?.add(Materials.fromJson(v));
-      });
+      for (final v in (json['materials'] as List)) {
+        if (v is Map) materials?.add(Materials.fromJson(v));
+      }
     }
-    denier = json['denier'];
-    meter = json['meter'];
-    packing = json['packing'];
-    pis = json['pis'];
-    grossWeight = json['gross_weight'];
-    netWeight = json['net_weight'];
-    tubeSize = json['tube_size'];
-    minQuantity = json['min_quantity'];
-    stockDetails = json['stock_details'];
-    manufacturingTime = json['manufacturing_time'];
+    denier = json['denier']?.toString();
+    meter = json['meter'] is num ? json['meter'] as num : num.tryParse(json['meter']?.toString() ?? '');
+    packing = json['packing']?.toString();
+    pis = json['pis']?.toString();
+    grossWeight = json['gross_weight'] is num
+        ? json['gross_weight'] as num
+        : num.tryParse(json['gross_weight']?.toString() ?? '');
+    netWeight = json['net_weight'] is num
+        ? json['net_weight'] as num
+        : num.tryParse(json['net_weight']?.toString() ?? '');
+    tubeSize = json['tube_size']?.toString();
+    minQuantity = json['min_quantity'] is num
+        ? json['min_quantity'] as num
+        : num.tryParse(json['min_quantity']?.toString() ?? '');
+    stockDetails = json['stock_details']?.toString();
+    manufacturingTime = json['manufacturing_time']?.toString();
   }
   String? id;
   String? name;
@@ -137,6 +157,8 @@ class Product {
   bool? isActive;
   String? companyId;
   String? createdAt;
+  List<Media>? images;
+  List<Media>? videos;
   List<Media>? media;
   List<Colors>? colors;
   List<Materials>? materials;
@@ -151,19 +173,56 @@ class Product {
   String? stockDetails;
   String? manufacturingTime;
 
+  List<Media> get imageList {
+    if (images != null && images!.isNotEmpty) return images!;
+    return media?.where((m) => (m.mediaType ?? '').toLowerCase() == 'image').toList() ?? [];
+  }
+
+  List<Media> get videoList {
+    if (videos != null && videos!.isNotEmpty) return videos!;
+    return media?.where((m) => (m.mediaType ?? '').toLowerCase() == 'video').toList() ?? [];
+  }
+
+  List<Media> get sortedMedia {
+    final imgs = imageList;
+    final vids = videoList;
+    if (imgs.isNotEmpty || vids.isNotEmpty) {
+      return [...imgs, ...vids];
+    }
+    if (media != null && media!.isNotEmpty) {
+      final imgItems = <Media>[];
+      final vidItems = <Media>[];
+      for (final m in media!) {
+        final mType = (m.mediaType ?? '').toLowerCase();
+        final url = (m.url ?? '').toLowerCase();
+        final isVideo =
+            mType.contains('video') ||
+            url.endsWith('.mp4') ||
+            url.endsWith('.mov') ||
+            url.endsWith('.webm') ||
+            url.endsWith('.m3u8');
+        if (isVideo) {
+          vidItems.add(m);
+        } else {
+          imgItems.add(m);
+        }
+      }
+      return [...imgItems, ...vidItems];
+    }
+    return [];
+  }
+
   Media? get primaryMedia {
-    if (media == null || media!.isEmpty) return null;
-    for (final m in media!) {
-      if ((m.mediaType ?? '').toLowerCase() == 'image' && (m.isPrimary ?? false)) {
-        return m;
+    final imgs = imageList;
+    if (imgs.isNotEmpty) {
+      for (final m in imgs) {
+        if (m.isPrimary ?? false) return m;
       }
+      return imgs.first;
     }
-    for (final m in media!) {
-      if ((m.mediaType ?? '').toLowerCase() == 'image') {
-        return m;
-      }
-    }
-    return media!.first;
+    final sorted = sortedMedia;
+    if (sorted.isNotEmpty) return sorted.first;
+    return null;
   }
 
   String get displayThumbnailUrl {
@@ -258,10 +317,11 @@ class Materials {
   Materials({this.id, this.name, this.description, this.isActive});
 
   Materials.fromJson(dynamic json) {
-    id = json['id'];
-    name = json['name'];
-    description = json['description'];
-    isActive = json['is_active'];
+    if (json is! Map) return;
+    id = json['id']?.toString();
+    name = json['name']?.toString();
+    description = json['description']?.toString();
+    isActive = json['is_active'] is bool ? json['is_active'] as bool : null;
   }
   String? id;
   String? name;
@@ -287,10 +347,11 @@ class Colors {
   Colors({this.id, this.name, this.hexCode, this.isActive});
 
   Colors.fromJson(dynamic json) {
-    id = json['id'];
-    name = json['name'];
-    hexCode = json['hex_code'];
-    isActive = json['is_active'];
+    if (json is! Map) return;
+    id = json['id']?.toString();
+    name = json['name']?.toString();
+    hexCode = json['hex_code']?.toString();
+    isActive = json['is_active'] is bool ? json['is_active'] as bool : null;
   }
   String? id;
   String? name;
@@ -316,13 +377,16 @@ class Media {
   Media({this.id, this.mediaType, this.url, this.thumbnailUrl, this.title, this.isPrimary, this.sortOrder});
 
   Media.fromJson(dynamic json) {
-    id = json['id'];
-    mediaType = json['media_type'];
-    url = json['url'];
+    if (json is! Map) return;
+    id = json['id']?.toString();
+    mediaType = json['media_type']?.toString();
+    url = json['url']?.toString();
     thumbnailUrl = json['thumbnail_url'];
     title = json['title'];
-    isPrimary = json['is_primary'];
-    sortOrder = json['sort_order'];
+    isPrimary = json['is_primary'] is bool ? json['is_primary'] as bool : null;
+    sortOrder = json['sort_order'] is num
+        ? json['sort_order'] as num
+        : num.tryParse(json['sort_order']?.toString() ?? '');
   }
   String? id;
   String? mediaType;

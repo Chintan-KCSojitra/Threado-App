@@ -82,6 +82,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get navCategories => 'Categories';
 
   @override
+  String get navShadeCard => 'Shade Cards';
+
+  @override
   String get navCompany => 'Company';
 
   @override
@@ -329,4 +332,27 @@ class AppLocalizationsEn extends AppLocalizations {
     );
     return '$count matching thread$_temp0 found';
   }
+
+  @override
+  String get appUpdateTitle => 'Update Available';
+
+  @override
+  String get appUpdateMessage =>
+      'A new version of Threado is available with performance improvements and new features. Please update to enjoy the latest experience.';
+
+  @override
+  String get currentVersion => 'Current';
+
+  @override
+  String get latestVersion => 'Latest';
+
+  @override
+  String get updateNow => 'Update Now';
+
+  @override
+  String get later => 'Later';
+
+  @override
+  String get couldNotOpenStore =>
+      'Could not open app store. Please update manually.';
 }

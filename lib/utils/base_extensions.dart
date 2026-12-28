@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:thredo/utils/app_cache_manager.dart';
 
 extension ExtendedString on String {
   //String get capitalized => substring(0, 1).toUpperCase() + substring(1).toLowerCase();
@@ -21,15 +22,16 @@ extension ExtendedString on String {
     return NumberFormat.simpleCurrency(locale: 'es_ES').format(double.parse(this));
   }*/
 
-  String get currencyFormatWith2Precession => NumberFormat.simpleCurrency(
-        locale: 'EN-us',
-      ).format(double.parse(this));
+  String get currencyFormatWith2Precession => NumberFormat.simpleCurrency(locale: 'EN-us').format(double.parse(this));
 
   NetworkImage get toNetworkImage => NetworkImage(this);
 
   AssetImage get toAssetImage => AssetImage(this);
 
-  CachedNetworkImageProvider get toCachedNetworkImage => CachedNetworkImageProvider(this);
+  CachedNetworkImageProvider get toCachedNetworkImage {
+    final cache = AppCacheManager.instance;
+    return CachedNetworkImageProvider(this, cacheManager: cache, cacheKey: cache.keyFor(this));
+  }
 
   FileImage get toFileImage => FileImage(File(this));
 
@@ -76,23 +78,15 @@ extension AudioUrlValidator on String? {
 extension ExtendedInteger on int {}
 
 extension ExtendedDouble on double {
-  SizedBox get toVSB => SizedBox(
-        height: this,
-      );
+  SizedBox get toVSB => SizedBox(height: this);
 
-  SizedBox get toHSB => SizedBox(
-        width: this,
-      );
+  SizedBox get toHSB => SizedBox(width: this);
 
   Radius get toRadius => Radius.circular(this);
 
-  BorderRadius get toAllRadius => BorderRadius.all(
-        toRadius,
-      );
+  BorderRadius get toAllRadius => BorderRadius.all(toRadius);
 
-  BorderRadius get toAllBorderRadius => BorderRadius.circular(
-        this,
-      );
+  BorderRadius get toAllBorderRadius => BorderRadius.circular(this);
 
   EdgeInsets get toPadding => EdgeInsets.all(this);
 
@@ -110,86 +104,45 @@ extension ExtendedDouble on double {
 }
 
 extension ExtendedWidget on Widget {
-  Center get toCenter => Center(
-        child: this,
-      );
+  Center get toCenter => Center(child: this);
 
-  Expanded get toExpanded => Expanded(
-        child: this,
-      );
+  Expanded get toExpanded => Expanded(child: this);
 
-  Flexible get toFlexible => Flexible(
-        child: this,
-      );
+  Flexible get toFlexible => Flexible(child: this);
 
-  Padding toAllPadding(final double value) => Padding(
-        padding: value.toPadding,
-        child: this,
-      );
+  Padding toAllPadding(final double value) => Padding(padding: value.toPadding, child: this);
 
-  Padding toHorizontalPadding(final double value) => Padding(
-        padding: value.toSymmetricPaddingHR,
-        child: this,
-      );
+  Padding toHorizontalPadding(final double value) => Padding(padding: value.toSymmetricPaddingHR, child: this);
 
-  Padding toVerticalPadding(final double value) => Padding(
-        padding: value.toSymmetricPaddingVR,
-        child: this,
-      );
+  Padding toVerticalPadding(final double value) => Padding(padding: value.toSymmetricPaddingVR, child: this);
 
   Padding toSymmetricPadding({final double? horizontal, final double? vertical}) => Padding(
-        padding: EdgeInsets.symmetric(horizontal: horizontal ?? 0, vertical: vertical ?? 0),
-        child: this,
-      );
+    padding: EdgeInsets.symmetric(horizontal: horizontal ?? 0, vertical: vertical ?? 0),
+    child: this,
+  );
 
   Padding toOnlyPadding({final double? left, final double? right, final double? top, final double? bottom}) => Padding(
-        padding: EdgeInsets.only(left: left ?? 0.0, right: right ?? 0.0, bottom: bottom ?? 0.0, top: top ?? 0.0),
-        child: this,
-      );
+    padding: EdgeInsets.only(left: left ?? 0.0, right: right ?? 0.0, bottom: bottom ?? 0.0, top: top ?? 0.0),
+    child: this,
+  );
 
-  Align get centerLeftAlign => Align(
-        alignment: Alignment.centerLeft,
-        child: this,
-      );
+  Align get centerLeftAlign => Align(alignment: Alignment.centerLeft, child: this);
 
-  Align get topLeftAlign => Align(
-        alignment: Alignment.topLeft,
-        child: this,
-      );
+  Align get topLeftAlign => Align(alignment: Alignment.topLeft, child: this);
 
-  Align get bottomLeftAlign => Align(
-        alignment: Alignment.bottomLeft,
-        child: this,
-      );
+  Align get bottomLeftAlign => Align(alignment: Alignment.bottomLeft, child: this);
 
-  Align get centerRightAlign => Align(
-        alignment: Alignment.centerRight,
-        child: this,
-      );
+  Align get centerRightAlign => Align(alignment: Alignment.centerRight, child: this);
 
-  Align get topRightAlign => Align(
-        alignment: Alignment.topRight,
-        child: this,
-      );
+  Align get topRightAlign => Align(alignment: Alignment.topRight, child: this);
 
-  Align get bottomRightAlign => Align(
-        alignment: Alignment.bottomRight,
-        child: this,
-      );
+  Align get bottomRightAlign => Align(alignment: Alignment.bottomRight, child: this);
 
-  Align get centerBottomAlign => Align(
-        alignment: Alignment.bottomCenter,
-        child: this,
-      );
+  Align get centerBottomAlign => Align(alignment: Alignment.bottomCenter, child: this);
 
-  Align get centerAlign => Align(
-        child: this,
-      );
+  Align get centerAlign => Align(child: this);
 
-  Align get topCenterAlign => Align(
-        alignment: Alignment.topCenter,
-        child: this,
-      );
+  Align get topCenterAlign => Align(alignment: Alignment.topCenter, child: this);
 
   FittedBox get toFittedBox => FittedBox(child: this);
 }
@@ -249,8 +202,7 @@ extension AgeCalculator on String {
       int age = today.year - birthDate.year;
 
       // Check if birthday has not occurred yet this year
-      if (today.month < birthDate.month ||
-          (today.month == birthDate.month && today.day < birthDate.day)) {
+      if (today.month < birthDate.month || (today.month == birthDate.month && today.day < birthDate.day)) {
         age--;
       }
 

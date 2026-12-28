@@ -16,12 +16,16 @@ class ScreenshotDetector {
   static StreamSubscription<dynamic>? _nativeSubscription;
   static bool _channelBound = false;
   static bool _initComplete = false;
+  static Future<void>? _initFuture;
 
   /// Initialise permissions (Android) and bind the native event channel.
-  /// Safe to call multiple times.
-  static Future<void> init() async {
-    if (_initComplete && _channelBound) return;
+  /// Safe to call multiple times, including concurrently.
+  static Future<void> init() {
+    if (_initComplete && _channelBound) return Future.value();
+    return _initFuture ??= _doInit().whenComplete(() => _initFuture = null);
+  }
 
+  static Future<void> _doInit() async {
     _controller ??= StreamController<String>.broadcast(
       onListen: () => debugPrint('[ScreenshotDetector] listener attached'),
     );
@@ -48,7 +52,7 @@ class ScreenshotDetector {
 
       await Permission.storage.request();
     } catch (e) {
-      debugPrint('[ScreenshotDetector] permission request failed: $e');
+      debugPrint('[ScreenshotDetector] permission request failed: ${e.runtimeType}');
     }
   }
 
@@ -61,14 +65,14 @@ class ScreenshotDetector {
         (dynamic event) {
           if (event != null) {
             final message = event.toString();
-            debugPrint('[ScreenshotDetector] event: $message');
+            if (kDebugMode) debugPrint('[ScreenshotDetector] event received');
             if (!_controller!.isClosed) {
               _controller!.add(message);
             }
           }
         },
         onError: (Object error, StackTrace stack) {
-          debugPrint('[ScreenshotDetector] channel error: $error');
+          debugPrint('[ScreenshotDetector] channel error: ${error.runtimeType}');
           _channelBound = false;
           // Retry binding after a short delay (engine may not be ready).
           Future<void>.delayed(const Duration(seconds: 2), () {
@@ -80,9 +84,9 @@ class ScreenshotDetector {
       _channelBound = true;
       debugPrint('[ScreenshotDetector] native channel bound');
     } on MissingPluginException catch (e) {
-      debugPrint('[ScreenshotDetector] plugin missing: $e');
+      debugPrint('[ScreenshotDetector] plugin missing: ${e.runtimeType}');
     } catch (e) {
-      debugPrint('[ScreenshotDetector] bind failed: $e');
+      debugPrint('[ScreenshotDetector] bind failed: ${e.runtimeType}');
     }
   }
 
@@ -102,9 +106,10 @@ class ScreenshotDetector {
     await init();
     return stream.listen(
       onData,
-      onError: onError ??
+      onError:
+          onError ??
           (Object error) {
-            debugPrint('[ScreenshotDetector] listener error: $error');
+            debugPrint('[ScreenshotDetector] listener error: ${error.runtimeType}');
           },
       cancelOnError: false,
     );

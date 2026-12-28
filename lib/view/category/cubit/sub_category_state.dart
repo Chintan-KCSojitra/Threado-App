@@ -1,7 +1,8 @@
-import 'package:thredo/model/product_list_response.dart';
-import 'package:thredo/model/company_list_response.dart';
 import 'package:thredo/model/color_list_response.dart';
+import 'package:thredo/model/company_list_response.dart';
 import 'package:thredo/model/materials_list_response.dart';
+import 'package:thredo/model/product_filters.dart';
+import 'package:thredo/model/product_list_response.dart';
 
 abstract class SubCategoryState {
   const SubCategoryState();
@@ -13,9 +14,7 @@ class SubCategoryStateData extends SubCategoryState {
     this.companies = const [],
     this.colors = const [],
     this.materials = const [],
-    this.selectedCompanyId,
-    this.selectedColorId,
-    this.selectedMaterialId,
+    this.filters = noProductFilters,
     this.searchQuery = '',
     this.isInitialLoading = false,
     this.isLoadingMore = false,
@@ -31,9 +30,7 @@ class SubCategoryStateData extends SubCategoryState {
   final List<ColorListData> colors;
   final List<MaterialsData> materials;
 
-  final String? selectedCompanyId;
-  final String? selectedColorId;
-  final String? selectedMaterialId;
+  final ProductFilters filters;
   final String searchQuery;
 
   final bool isInitialLoading;
@@ -44,29 +41,26 @@ class SubCategoryStateData extends SubCategoryState {
   final bool hasMore;
   final String? errorMessage;
 
-  bool get hasActiveFilters =>
-      (selectedCompanyId != null && selectedCompanyId!.isNotEmpty) ||
-      (selectedColorId != null && selectedColorId!.isNotEmpty) ||
-      (selectedMaterialId != null && selectedMaterialId!.isNotEmpty);
+  bool get hasActiveFilters => filters != noProductFilters;
+  int get activeFilterCount => filters.count;
+  bool get isSearching => searchQuery.isNotEmpty;
 
-  int get activeFilterCount {
-    var count = 0;
-    if (selectedCompanyId != null && selectedCompanyId!.isNotEmpty) count++;
-    if (selectedColorId != null && selectedColorId!.isNotEmpty) count++;
-    if (selectedMaterialId != null && selectedMaterialId!.isNotEmpty) count++;
-    return count;
-  }
-
-  bool get isSearching => searchQuery.trim().isNotEmpty;
+  ProductFilterSheetState get filterSheetState => ProductFilterSheetState(
+    companies: companies,
+    colors: colors,
+    materials: materials,
+    filters: filters,
+    isFiltersLoading: isFiltersLoading,
+    filtersLoaded: filtersLoaded,
+    filtersLoadError: filtersLoadError,
+  );
 
   SubCategoryStateData copyWith({
     List<ProductListData>? products,
     List<CompanyListData>? companies,
     List<ColorListData>? colors,
     List<MaterialsData>? materials,
-    String? selectedCompanyId,
-    String? selectedColorId,
-    String? selectedMaterialId,
+    ProductFilters? filters,
     String? searchQuery,
     bool? isInitialLoading,
     bool? isLoadingMore,
@@ -77,7 +71,6 @@ class SubCategoryStateData extends SubCategoryState {
     bool? hasMore,
     String? errorMessage,
     bool clearErrorMessage = false,
-    bool clearFilterSelections = false,
     bool clearSearchQuery = false,
   }) {
     return SubCategoryStateData(
@@ -85,26 +78,15 @@ class SubCategoryStateData extends SubCategoryState {
       companies: companies ?? this.companies,
       colors: colors ?? this.colors,
       materials: materials ?? this.materials,
-      selectedCompanyId: clearFilterSelections
-          ? null
-          : (selectedCompanyId ?? this.selectedCompanyId),
-      selectedColorId: clearFilterSelections
-          ? null
-          : (selectedColorId ?? this.selectedColorId),
-      selectedMaterialId: clearFilterSelections
-          ? null
-          : (selectedMaterialId ?? this.selectedMaterialId),
+      filters: filters ?? this.filters,
       searchQuery: clearSearchQuery ? '' : (searchQuery ?? this.searchQuery),
       isInitialLoading: isInitialLoading ?? this.isInitialLoading,
       isLoadingMore: isLoadingMore ?? this.isLoadingMore,
       isFiltersLoading: isFiltersLoading ?? this.isFiltersLoading,
       filtersLoaded: filtersLoaded ?? this.filtersLoaded,
-      filtersLoadError: clearFiltersLoadError
-          ? null
-          : (filtersLoadError ?? this.filtersLoadError),
+      filtersLoadError: clearFiltersLoadError ? null : (filtersLoadError ?? this.filtersLoadError),
       hasMore: hasMore ?? this.hasMore,
-      errorMessage:
-          clearErrorMessage ? null : (errorMessage ?? this.errorMessage),
+      errorMessage: clearErrorMessage ? null : (errorMessage ?? this.errorMessage),
     );
   }
 }

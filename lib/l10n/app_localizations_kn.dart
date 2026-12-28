@@ -83,6 +83,9 @@ class AppLocalizationsKn extends AppLocalizations {
   String get navCategories => 'ವರ್ಗಗಳು';
 
   @override
+  String get navShadeCard => 'Shade Cards';
+
+  @override
   String get navCompany => 'ಕಂಪನಿ';
 
   @override
@@ -326,4 +329,27 @@ class AppLocalizationsKn extends AppLocalizations {
   String matchResultsTitle(int count) {
     return '$count ಹೊಂದಾಣಿಕೆಯ ನೂಲುಗಳು ಕಂಡುಬಂದಿವೆ';
   }
+
+  @override
+  String get appUpdateTitle => 'ನವೀಕರಣ ಲಭ್ಯವಿದೆ';
+
+  @override
+  String get appUpdateMessage =>
+      'ಉತ್ತಮ ಕಾರ್ಯಕ್ಷಮತೆ ಮತ್ತು ಹೊಸ ವೈಶಿಷ್ಟ್ಯಗಳೊಂದಿಗೆ Threado ನ ಹೊಸ ಆವೃತ್ತಿ ಲಭ್ಯವಿದೆ. ಇತ್ತೀಚಿನ ಅನುಭವಕ್ಕಾಗಿ ದಯವಿಟ್ಟು ನವೀಕರಿಸಿ.';
+
+  @override
+  String get currentVersion => 'ಪ್ರಸ್ತುತ';
+
+  @override
+  String get latestVersion => 'ಇತ್ತೀಚಿನ';
+
+  @override
+  String get updateNow => 'ಈಗ ನವೀಕರಿಸಿ';
+
+  @override
+  String get later => 'ನಂತರ';
+
+  @override
+  String get couldNotOpenStore =>
+      'ಆ್ಯಪ್ ಸ್ಟೋರ್ ತೆರೆಯಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಕೈಯಾರೆ ನವೀಕರಿಸಿ.';
 }

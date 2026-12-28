@@ -83,7 +83,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
         await _updateConnectionStatus(result);
       }
     } catch (e) {
-      debugPrint('Connectivity Error: $e');
+      debugPrint('Connectivity unavailable (${e.runtimeType}).');
     }
   }
 
@@ -178,7 +178,7 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:overlay_support/overlay_support.dart';
 import 'package:pull_to_refresh/pull_to_refresh.dart';
 import 'package:thredo/res/color.dart';
-import 'package:thredo/services/screenshot_detector.dart';
+import 'package:thredo/utils/app_cache_manager.dart';
 import 'package:thredo/utils/shared_preference_util.dart';
 import 'package:thredo/view/splash/splash_screen.dart';
 import 'package:toastification/toastification.dart';
@@ -190,12 +190,45 @@ import 'localization/locale_cubit.dart';
 
 GlobalKey<NavigatorState> rootNavigatorKey = GlobalKey<NavigatorState>();
 
+/// Keep the original exception category and first-party call sites. An error
+/// message, URL, request body or platform path can contain private information.
+class AppDiagnostics {
+  Future<void> Function(String summary, StackTrace stack)? report;
+  bool _reporting = false;
+
+  static final _frame = RegExp(
+    r'^\s*#\d+\s+([\w.$<>-]+)\s+\((package:thredo/[\w./-]+\.dart:\d+:\d+)\)\s*$',
+    multiLine: true,
+  );
+
+  Future<void> capture(Object error, StackTrace? stack, {bool framework = false}) async {
+    final source = framework ? 'Flutter' : 'Application';
+    final summary = '$source error (${error.runtimeType})';
+    final frames = _frame.allMatches(stack?.toString() ?? '').take(16).toList();
+    final trace = StackTrace.fromString([
+      for (var i = 0; i < frames.length; i++) '#$i      ${frames[i][1]} (${frames[i][2]})',
+    ].join('\n'));
+    debugPrint('$summary\n$trace');
+    final send = report;
+    if (send == null || _reporting) return;
+    _reporting = true;
+    try {
+      await send(summary, trace).timeout(const Duration(seconds: 5));
+    } catch (failure) {
+      debugPrint('Crash reporter unavailable (${failure.runtimeType}).');
+    } finally {
+      _reporting = false;
+    }
+  }
+}
+
 // ─── [OPT-1] Run heavy async setup in parallel ───────────────────────────────
 // Previously, DioHelper.init() and SharedPreferenceUtil were called inside
 // setUpWidget() which ran before runApp. This approach is fine but we can
 // make init tasks explicit and parallel using Future.wait, reducing startup
 // time on devices where I/O is slow.
 Future<void> _initApp() async {
+  AppCacheManager.initialize();
   // These two tasks are independent — run them concurrently.
   await Future.wait([
     SharedPreferenceUtil.getInstance(),
@@ -208,29 +241,29 @@ Future<void> _initApp() async {
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Initialize Firebase
+  final diagnostics = AppDiagnostics();
+  FlutterError.onError = (details) {
+    unawaited(diagnostics.capture(details.exception, details.stack, framework: true));
+  };
+  PlatformDispatcher.instance.onError = (error, stack) {
+    unawaited(diagnostics.capture(error, stack));
+    return true;
+  };
+
   try {
-    await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
-  } catch (e, stack) {
-    debugPrint('Firebase initialization failed: $e\n$stack');
+    await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform)
+        .timeout(const Duration(seconds: 10));
+    final crashlytics = FirebaseCrashlytics.instance;
+    diagnostics.report = (summary, stack) =>
+        crashlytics.recordError(summary, stack, fatal: true, printDetails: false);
+  } catch (error, stack) {
+    // Keep the local error boundary even if no reporter can be constructed.
+    await diagnostics.capture(error, stack);
   }
 
-  // Register global error boundaries to prevent uncaught async/UI errors from crashing the app process
-  FlutterError.onError = (details) {
-    FlutterError.presentError(details);
-    FirebaseCrashlytics.instance.recordFlutterFatalError(details);
-    debugPrint('Global FlutterError caught: ${details.exceptionAsString()}');
-  };
-
-  PlatformDispatcher.instance.onError = (error, stack) {
-    FirebaseCrashlytics.instance.recordError(error, stack, fatal: true);
-    debugPrint('Global PlatformDispatcher caught error: $error\n$stack');
-    return true; // Prevents crash
-  };
-
-  // Increase image cache size to handle high-resolution images & videos safely
-  PaintingBinding.instance.imageCache.maximumSize = 5000; // 5000 images in memory
-  PaintingBinding.instance.imageCache.maximumSizeBytes = 1024 * 1024 * 1024; // 1 GB RAM cache
+  // Bound image cache to prevent OS OOM kills while keeping recent screens smooth
+  PaintingBinding.instance.imageCache.maximumSize = 150;
+  PaintingBinding.instance.imageCache.maximumSizeBytes = 100 * 1024 * 1024; // 100 MB RAM cache
 
   // Lock orientation & set system UI before any async gap
   await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp, DeviceOrientation.portraitDown]);
@@ -245,9 +278,10 @@ void main() async {
 
   // Run initialisation safely — catch platform or storage errors cleanly
   try {
-    await Future.wait([_initApp(), ScreenshotDetector.init()]);
-  } catch (e, stack) {
-    debugPrint('App Initialization Error caught: $e\n$stack');
+    await _initApp();
+  } catch (error) {
+    // Splash makes one more bounded attempt before routing signed out.
+    debugPrint('Startup initialization failed (${error.runtimeType}).');
   }
 
   final localeCubit = LocaleCubit();
@@ -256,7 +290,9 @@ void main() async {
 }
 
 class MyApp extends StatefulWidget {
-  const MyApp({super.key});
+  const MyApp({super.key, this.home = const SplashScreen()});
+
+  final Widget home;
 
   @override
   State<MyApp> createState() => _MyAppState();
@@ -285,7 +321,10 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _initializeConnectivity();
-    _connectivitySubscription = _connectivity.onConnectivityChanged.listen(_updateConnectionStatus);
+    _connectivitySubscription = _connectivity.onConnectivityChanged.listen(
+      _updateConnectionStatus,
+      onError: (Object error) => debugPrint('Connectivity stream unavailable (${error.runtimeType}).'),
+    );
   }
 
   @override
@@ -295,6 +334,13 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     super.dispose();
   }
 
+  @override
+  void didHaveMemoryPressure() {
+    super.didHaveMemoryPressure();
+    PaintingBinding.instance.imageCache.clear();
+    PaintingBinding.instance.imageCache.clearLiveImages();
+  }
+
   Future<void> _initializeConnectivity() async {
     try {
       final result = await _connectivity.checkConnectivity();
@@ -302,7 +348,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
         await _updateConnectionStatus(result);
       }
     } catch (e) {
-      debugPrint('Connectivity Error: $e');
+      debugPrint('Connectivity unavailable (${e.runtimeType}).');
     }
   }
 
@@ -347,7 +393,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
             // Passing `child` lets ScreenUtilInit skip rebuilding subtrees that
             // don't depend on screen metrics. The builder is only invoked when
             // metrics change, and the static subtree is reused unchanged.
-            child: const SplashScreen(),
+            child: widget.home,
             builder: (context, child) => ToastificationWrapper(
               child: RefreshConfiguration(
                 footerTriggerDistance: 15,

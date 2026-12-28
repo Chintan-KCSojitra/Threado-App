@@ -11,7 +11,7 @@ class OtpVerificationStateData extends OtpVerificationState {
   final bool isResending;
   final bool isVerifying;
 
-  bool get canResend => secondsLeft <= 0 && !isResending;
+  bool get canResend => secondsLeft <= 0 && !isResending && !isVerifying;
 
   OtpVerificationStateData copyWith({
     int? secondsLeft,

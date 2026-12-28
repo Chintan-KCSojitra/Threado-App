@@ -18,12 +18,10 @@ class ProductDetailZoomableImage extends StatefulWidget {
   final bool isActive;
 
   @override
-  State<ProductDetailZoomableImage> createState() =>
-      _ProductDetailZoomableImageState();
+  State<ProductDetailZoomableImage> createState() => _ProductDetailZoomableImageState();
 }
 
-class _ProductDetailZoomableImageState extends State<ProductDetailZoomableImage>
-    with SingleTickerProviderStateMixin {
+class _ProductDetailZoomableImageState extends State<ProductDetailZoomableImage> with SingleTickerProviderStateMixin {
   static const double _zoomEpsilon = 0.01;
   static const double _doubleTapScale = 2.5;
   static const double _maxScale = 5.0;
@@ -35,25 +33,38 @@ class _ProductDetailZoomableImageState extends State<ProductDetailZoomableImage>
   @override
   void initState() {
     super.initState();
-    _zoomAnimationController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 220),
-    );
+    _zoomAnimationController = AnimationController(vsync: this, duration: const Duration(milliseconds: 220))
+      ..addListener(_handleZoomAnimationTick)
+      ..addStatusListener(_handleZoomAnimationStatus);
     widget.transformationController.addListener(_onTransformChanged);
   }
 
   @override
   void dispose() {
     widget.transformationController.removeListener(_onTransformChanged);
-    _zoomAnimationController.dispose();
+    _zoomAnimationController
+      ..removeListener(_handleZoomAnimationTick)
+      ..removeStatusListener(_handleZoomAnimationStatus)
+      ..dispose();
     super.dispose();
+  }
+
+  void _handleZoomAnimationTick() {
+    final animation = _zoomAnimation;
+    if (animation != null) {
+      widget.transformationController.value = animation.value;
+    }
+  }
+
+  void _handleZoomAnimationStatus(AnimationStatus status) {
+    if (status == AnimationStatus.completed || status == AnimationStatus.dismissed) {
+      _onTransformChanged();
+    }
   }
 
   void _onTransformChanged() {
     if (!widget.isActive) return;
-    final zoomed =
-        widget.transformationController.value.getMaxScaleOnAxis() >
-        1.0 + _zoomEpsilon;
+    final zoomed = widget.transformationController.value.getMaxScaleOnAxis() > 1.0 + _zoomEpsilon;
     widget.onZoomChanged(zoomed);
   }
 
@@ -73,38 +84,19 @@ class _ProductDetailZoomableImageState extends State<ProductDetailZoomableImage>
       final dx = -position.dx * (_doubleTapScale - 1);
       final dy = -position.dy * (_doubleTapScale - 1);
       // ignore: deprecated_member_use
-      endMatrix = Matrix4.identity()..translate(dx, dy)..scale(_doubleTapScale);
+      endMatrix = Matrix4.identity()..translate(dx, dy);
+      // ignore: deprecated_member_use
+      endMatrix.scale(_doubleTapScale);
     }
 
     _zoomAnimation = Matrix4Tween(
       begin: controller.value,
       end: endMatrix,
-    ).animate(
-      CurvedAnimation(
-        parent: _zoomAnimationController,
-        curve: Curves.easeOutCubic,
-      ),
-    );
+    ).animate(CurvedAnimation(parent: _zoomAnimationController, curve: Curves.easeOutCubic));
 
     _zoomAnimationController
       ..reset()
       ..forward();
-
-    void listener() {
-      if (_zoomAnimation != null) {
-        controller.value = _zoomAnimation!.value;
-      }
-    }
-
-    _zoomAnimationController.removeListener(listener);
-    _zoomAnimationController.addListener(listener);
-    _zoomAnimationController.addStatusListener((status) {
-      if (status == AnimationStatus.completed ||
-          status == AnimationStatus.dismissed) {
-        _zoomAnimationController.removeListener(listener);
-        _onTransformChanged();
-      }
-    });
   }
 
   @override
@@ -113,9 +105,7 @@ class _ProductDetailZoomableImageState extends State<ProductDetailZoomableImage>
     if (url.isEmpty) {
       return const ColoredBox(
         color: colorBlack,
-        child: Center(
-          child: Icon(Icons.broken_image_outlined, color: colorWhite),
-        ),
+        child: Center(child: Icon(Icons.broken_image_outlined, color: colorWhite)),
       );
     }
 
@@ -124,8 +114,7 @@ class _ProductDetailZoomableImageState extends State<ProductDetailZoomableImage>
         onDoubleTapDown: _onDoubleTapDown,
         onDoubleTap: _onDoubleTap,
         child: InteractiveViewer(
-          transformationController:
-              widget.isActive ? widget.transformationController : null,
+          transformationController: widget.isActive ? widget.transformationController : null,
           panEnabled: false,
           scaleEnabled: false,
           minScale: 1.0,
@@ -140,7 +129,8 @@ class _ProductDetailZoomableImageState extends State<ProductDetailZoomableImage>
                 child: AppCachedImage(
                   imageUrl: url,
                   useResize: false,
-                  useMemCache: false,
+                  useMemCache: true,
+                  memCacheWidth: 1440,
                   fit: BoxFit.cover,
                   width: double.infinity,
                   height: double.infinity,
@@ -152,6 +142,8 @@ class _ProductDetailZoomableImageState extends State<ProductDetailZoomableImage>
                     height: double.infinity,
                     gaplessPlayback: true,
                     filterQuality: FilterQuality.high,
+                    errorBuilder: (context, error, stackTrace) =>
+                        const Center(child: Icon(Icons.broken_image_outlined, color: colorWhite)),
                   ),
                 ),
               ),

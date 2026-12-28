@@ -31,7 +31,7 @@
 -keep class io.flutter.plugins.GeneratedPluginRegistrant { *; }
 
 # Preserve app MainActivity
--keep class com.app.thredo.MainActivity { *; }
+-keep class com.app.threado.MainActivity { *; }
 
 # Preserve Enum values and valueOf methods called dynamically
 -keepclassmembers class * extends java.lang.Enum {

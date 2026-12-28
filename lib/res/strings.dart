@@ -1,6 +1,5 @@
 /*--- General s ---*/
 const strAppName = 'Threado';
-const strBundleId = 'com.app.threado';
 const strAndroid = 'android';
 const strIos = 'ios';
 const strFontName = 'Poppins';

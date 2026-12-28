@@ -46,12 +46,14 @@ class ProductDetailImageLoader extends StatefulWidget {
         ? thumbnailUrl!.trim()
         : MediaResizeUrl.resolve(original, AppImageVariant.large);
 
-    try {
-      if (thumb.isNotEmpty && thumb != original) {
-        await cache.downloadFile(thumb);
+    for (final url in {if (thumb.isNotEmpty) thumb, original}) {
+      if (!cache.isActive) return;
+      try {
+        await cache.getSingleFile(url, key: cache.keyFor(url)).timeout(const Duration(seconds: 45));
+      } catch (error) {
+        if (cache.isActive) AppCacheManager.reportFailure('prefetch', error);
       }
-      unawaited(cache.downloadFile(original));
-    } catch (_) {}
+    }
   }
 
   static Future<void> precacheInContext(BuildContext context, String? imageUrl, [String? thumbnailUrl]) async {
@@ -63,14 +65,20 @@ class ProductDetailImageLoader extends StatefulWidget {
         ? thumbnailUrl!.trim()
         : MediaResizeUrl.resolve(original, AppImageVariant.large);
 
-    try {
-      if (thumb.isNotEmpty && thumb != original) {
-        await precacheImage(CachedNetworkImageProvider(thumb, cacheManager: cache), context);
+    for (final url in {if (thumb.isNotEmpty) thumb, original}) {
+      if (!context.mounted || !cache.isActive) return;
+      try {
+        await precacheImage(
+          CachedNetworkImageProvider(url, cacheManager: cache, cacheKey: cache.keyFor(url)),
+          context,
+          onError: (error, _) {
+            if (cache.isActive) AppCacheManager.reportFailure('decode', error);
+          },
+        );
+      } catch (error) {
+        if (cache.isActive) AppCacheManager.reportFailure('precache', error);
       }
-      if (context.mounted) {
-        unawaited(precacheImage(CachedNetworkImageProvider(original, cacheManager: cache), context));
-      }
-    } catch (_) {}
+    }
   }
 
   @override
@@ -78,6 +86,9 @@ class ProductDetailImageLoader extends StatefulWidget {
 }
 
 class _ProductDetailImageLoaderState extends State<ProductDetailImageLoader> {
+  final _cache = AppCacheManager.instance;
+  int _revision = 0;
+  bool _failed = false;
   bool _previewVisible = false;
   bool _originalVisible = false;
 
@@ -91,6 +102,8 @@ class _ProductDetailImageLoaderState extends State<ProductDetailImageLoader> {
   void didUpdateWidget(ProductDetailImageLoader oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.imageUrl != widget.imageUrl || oldWidget.thumbnailUrl != widget.thumbnailUrl) {
+      _revision++;
+      _failed = false;
       _previewVisible = false;
       _originalVisible = false;
       unawaited(ProductDetailImageLoader.warmCache(widget.imageUrl, widget.thumbnailUrl));
@@ -111,7 +124,7 @@ class _ProductDetailImageLoaderState extends State<ProductDetailImageLoader> {
   @override
   Widget build(BuildContext context) {
     final original = widget.imageUrl.trim();
-    if (original.isEmpty) return _buildError();
+    if (original.isEmpty || !_cache.isActive) return _buildError();
 
     final showPlaceholder = !_previewVisible && !_originalVisible;
 
@@ -122,9 +135,10 @@ class _ProductDetailImageLoaderState extends State<ProductDetailImageLoader> {
           if (showPlaceholder) const ColoredBox(color: Color(0x42000000)),
           _buildNetworkLayer(
             url: original,
-            memCacheWidth: null,
+            memCacheWidth: 1440,
             memCacheHeight: null,
             opacity: 1,
+            isReady: _originalVisible,
             onReady: _onOriginalReady,
             filterQuality: widget.filterQuality,
           ),
@@ -140,21 +154,23 @@ class _ProductDetailImageLoaderState extends State<ProductDetailImageLoader> {
     return Stack(
       fit: StackFit.expand,
       children: [
-        if (showPlaceholder) const ProductDetailImagePlaceholder(),
+        if (showPlaceholder) _failed ? _buildError() : const ProductDetailImagePlaceholder(),
         if (usePreview)
           _buildNetworkLayer(
             url: preview,
             memCacheWidth: AppImageVariant.large.width,
-            memCacheHeight: AppImageVariant.large.height,
+            memCacheHeight: null,
             opacity: _originalVisible ? 0 : 1,
+            isReady: _previewVisible,
             onReady: _onPreviewReady,
             filterQuality: FilterQuality.medium,
           ),
         _buildNetworkLayer(
           url: original,
-          memCacheWidth: null,
+          memCacheWidth: 1440,
           memCacheHeight: null,
           opacity: _originalVisible ? 1 : 0,
+          isReady: _originalVisible,
           onReady: _onOriginalReady,
           filterQuality: widget.filterQuality,
         ),
@@ -167,16 +183,20 @@ class _ProductDetailImageLoaderState extends State<ProductDetailImageLoader> {
     required int? memCacheWidth,
     required int? memCacheHeight,
     required double opacity,
+    required bool isReady,
     required VoidCallback onReady,
     required FilterQuality filterQuality,
   }) {
+    final revision = _revision;
     return AnimatedOpacity(
       opacity: opacity,
       duration: const Duration(milliseconds: 350),
       curve: Curves.easeOut,
       child: CachedNetworkImage(
+        key: ValueKey(_cache.keyFor(url)),
         imageUrl: url,
-        cacheManager: AppCacheManager.instance,
+        cacheKey: _cache.keyFor(url),
+        cacheManager: _cache,
         fit: widget.fit,
         alignment: widget.alignment,
         width: double.infinity,
@@ -185,10 +205,23 @@ class _ProductDetailImageLoaderState extends State<ProductDetailImageLoader> {
         memCacheHeight: memCacheHeight,
         fadeInDuration: Duration.zero,
         fadeOutDuration: Duration.zero,
-        placeholder: (_, __) => const SizedBox.shrink(),
-        errorWidget: (_, __, ___) => const SizedBox.shrink(),
+        placeholder: (_, _) => const SizedBox.shrink(),
+        errorWidget: (_, _, _) {
+          if (!_failed && url == widget.imageUrl.trim()) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted && _cache.isActive && revision == _revision && !_failed) {
+                setState(() => _failed = true);
+              }
+            });
+          }
+          return widget.mode == ProductDetailImageMode.arMatch ? _buildError() : const SizedBox.shrink();
+        },
         imageBuilder: (context, imageProvider) {
-          WidgetsBinding.instance.addPostFrameCallback((_) => onReady());
+          if (!isReady) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted && _cache.isActive && revision == _revision) onReady();
+            });
+          }
           return Image(
             image: imageProvider,
             fit: widget.fit,
@@ -197,6 +230,7 @@ class _ProductDetailImageLoaderState extends State<ProductDetailImageLoader> {
             height: double.infinity,
             filterQuality: filterQuality,
             gaplessPlayback: true,
+            errorBuilder: (context, error, stackTrace) => _buildError(),
           );
         },
       ),

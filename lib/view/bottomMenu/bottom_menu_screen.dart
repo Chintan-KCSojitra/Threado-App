@@ -7,8 +7,8 @@ import 'package:thredo/l10n/app_localizations.dart';
 import 'package:thredo/res/color.dart';
 import 'package:thredo/res/image.dart';
 import 'package:thredo/res/style.dart';
-import 'package:thredo/view/category/category_screen.dart';
 import 'package:thredo/view/company/company_screen.dart';
+import 'package:thredo/view/company/shade_card_company_list_screen.dart';
 import 'package:thredo/view/home/home_screen.dart';
 import 'package:thredo/view/profile/profile_screen.dart';
 import 'package:thredo/view/threadMatch/thread_match_screen.dart';
@@ -28,6 +28,7 @@ class _BottomMenuScreenState extends BaseStatefulWidgetState<BottomMenuScreen> {
   static const int _tabCount = 5;
 
   int _selectedIndex = _homeTabIndex;
+  final GlobalKey<ThreadMatchScreenState> _threadMatchKey = GlobalKey<ThreadMatchScreenState>();
 
   /// Lazily built tabs — only visited screens are initialised (saves startup APIs).
   final List<Widget?> _tabs = List<Widget?>.filled(_tabCount, null);
@@ -48,9 +49,9 @@ class _BottomMenuScreenState extends BaseStatefulWidgetState<BottomMenuScreen> {
       case 0:
         return HomeScreen(onTabChanged: _onItemTapped);
       case 1:
-        return const CategoryScreen();
+        return const ShadeCardCompanyListScreen();
       case 2:
-        return const ThreadMatchScreen();
+        return ThreadMatchScreen(key: _threadMatchKey);
       case 3:
         return const CompanyScreen();
       case 4:
@@ -60,10 +61,15 @@ class _BottomMenuScreenState extends BaseStatefulWidgetState<BottomMenuScreen> {
     }
   }
 
-  void _onItemTapped(int index) {
+  void _onItemTapped(int index, {bool autoOpenPicker = false}) {
     setState(() {
       _selectedIndex = index;
     });
+    if (index == 2 && autoOpenPicker) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _threadMatchKey.currentState?.openPickerSheet();
+      });
+    }
   }
 
   @override
@@ -210,7 +216,7 @@ class _BottomMenuScreenState extends BaseStatefulWidgetState<BottomMenuScreen> {
   @override
   Widget? buildFloating(BuildContext context) {
     return FloatingActionButton(
-      onPressed: () => _onItemTapped(2),
+      onPressed: () => _onItemTapped(2, autoOpenPicker: true),
       backgroundColor: selectedIconColor,
       elevation: 4,
       shape: const CircleBorder(),
@@ -235,7 +241,7 @@ class _BottomMenuScreenState extends BaseStatefulWidgetState<BottomMenuScreen> {
       child: Row(
         children: [
           _buildTabItem(svgPath: SVGImages.icHomeBottom, label: l10n.navHome, index: 0),
-          _buildTabItem(svgPath: SVGImages.icCategoryBottom, label: l10n.screenCategory, index: 1),
+          _buildTabItem(iconData: Icons.palette_outlined, label: l10n.shadeCardPickerTitle, index: 1),
           _buildMiddleSpace(l10n.navMatch),
           _buildTabItem(svgPath: SVGImages.icCompanyBottom, label: l10n.navCompany, index: 3),
           _buildTabItem(svgPath: SVGImages.icProfileBottom, label: l10n.navProfile, index: 4),
@@ -244,7 +250,7 @@ class _BottomMenuScreenState extends BaseStatefulWidgetState<BottomMenuScreen> {
     );
   }
 
-  Widget _buildTabItem({required String svgPath, required String label, required int index}) {
+  Widget _buildTabItem({String? svgPath, IconData? iconData, required String label, required int index}) {
     final isSelected = _selectedIndex == index;
     final color = isSelected ? selectedIconColor : unselectedIconColor;
     return Expanded(
@@ -254,7 +260,15 @@ class _BottomMenuScreenState extends BaseStatefulWidgetState<BottomMenuScreen> {
           mainAxisSize: MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            SvgPicture.asset(svgPath, width: 24.w, height: 24.w, colorFilter: ColorFilter.mode(color, BlendMode.srcIn)),
+            if (svgPath != null)
+              SvgPicture.asset(
+                svgPath,
+                width: 24.w,
+                height: 24.w,
+                colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
+              )
+            else if (iconData != null)
+              Icon(iconData, size: 24.sp, color: color),
             TextWidget(
               text: label,
               textStyle: BaseTextStyle.text600.copyWith(fontSize: 10.sp, color: color),
@@ -279,35 +293,6 @@ class _BottomMenuScreenState extends BaseStatefulWidgetState<BottomMenuScreen> {
             textStyle: BaseTextStyle.text600.copyWith(fontSize: 10.sp, color: color),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _MatchIcon extends StatelessWidget {
-  const _MatchIcon({required this.active});
-
-  final bool active;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 42.w,
-      height: 28.h,
-      decoration: BoxDecoration(
-        color: active ? selectedIconColor : colorE7E3DA.withValues(alpha: 0.55),
-        borderRadius: BorderRadius.circular(14.r),
-        boxShadow: active
-            ? [BoxShadow(color: selectedIconColor.withValues(alpha: 0.35), blurRadius: 8, offset: const Offset(0, 2))]
-            : null,
-      ),
-      child: Center(
-        child: SvgPicture.asset(
-          SVGImages.icMatchProduct,
-          width: 16.w,
-          height: 16.w,
-          colorFilter: ColorFilter.mode(active ? colorWhite : color09064A, BlendMode.srcIn),
-        ),
       ),
     );
   }

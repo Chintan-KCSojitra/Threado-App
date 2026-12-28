@@ -7,6 +7,7 @@ import 'package:thredo/base/base_stateful_widget_state.dart';
 import 'package:thredo/res/color.dart';
 import 'package:thredo/res/image.dart';
 import 'package:thredo/res/strings.dart';
+import 'package:thredo/services/app_update_service.dart';
 import 'package:thredo/utils/shared_preference_util.dart';
 import 'package:thredo/view/bottomMenu/bottom_menu_screen.dart';
 import 'package:thredo/view/splash/cubit/splash_cubit.dart';
@@ -39,7 +40,15 @@ class _SplashView extends StatefulWidget {
 
 class _SplashScreenState extends BaseStatefulWidgetState<_SplashView> {
   bool _gifFinished = false;
+  bool _isNavigating = false;
   bool _hasNavigated = false;
+  late final Future<AppUpdateModel?> _pendingUpdateFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _pendingUpdateFuture = AppUpdateService.fetchPendingUpdate();
+  }
 
   @override
   bool get extendBodyBehindAppBar => true;
@@ -50,25 +59,48 @@ class _SplashScreenState extends BaseStatefulWidgetState<_SplashView> {
   @override
   bool get shouldHaveSafeArea => false;
 
-  void _navigateToNext() async {
-    if (_hasNavigated) return;
+  Future<void> _navigateToNext() async {
+    if (_hasNavigated || _isNavigating) return;
+    _isNavigating = true;
 
-    await SharedPreferenceUtil.getInstance();
-    if (!mounted || _hasNavigated) return;
+    try {
+      try {
+        await SharedPreferenceUtil.getInstance();
+      } catch (error) {
+        // The initial attempt in main may also have failed. Never trust a
+        // persisted flag or wait for another splash callback to recover.
+        debugPrint('Session restore unavailable (${error.runtimeType}).');
+      }
+      if (!mounted || _hasNavigated) return;
 
-    _hasNavigated = true;
+      final pendingUpdate = await _pendingUpdateFuture;
+      if (!mounted || _hasNavigated) return;
 
-    final isLoggedIn = SharedPreferenceUtil.getBool(kPrefIsLogin);
-    if (isLoggedIn) {
-      navigate(context: context, enterPage: const BottomMenuScreen(), navigationType: NavigationType.pushAndClearStack);
-    } else if (LocaleCubit.isLanguageOnboardingComplete()) {
-      navigate(context: context, enterPage: const LoginScreen(), navigationType: NavigationType.pushAndClearStack);
-    } else {
-      navigate(
-        context: context,
-        enterPage: const ChooseLanguageScreen(),
-        navigationType: NavigationType.pushAndClearStack,
-      );
+      if (pendingUpdate != null) {
+        await AppUpdateService.showUpdateDialog(pendingUpdate, context: context);
+        if (!mounted || _hasNavigated) return;
+      }
+
+      _hasNavigated = true;
+
+      final isLoggedIn = SharedPreferenceUtil.isAuthenticated;
+      if (isLoggedIn) {
+        navigate(
+          context: context,
+          enterPage: const BottomMenuScreen(),
+          navigationType: NavigationType.pushAndClearStack,
+        );
+      } else if (LocaleCubit.isLanguageOnboardingComplete()) {
+        navigate(context: context, enterPage: const LoginScreen(), navigationType: NavigationType.pushAndClearStack);
+      } else {
+        navigate(
+          context: context,
+          enterPage: const ChooseLanguageScreen(),
+          navigationType: NavigationType.pushAndClearStack,
+        );
+      }
+    } finally {
+      _isNavigating = false;
     }
   }
 
@@ -102,8 +134,9 @@ class _SplashScreenState extends BaseStatefulWidgetState<_SplashView> {
                     color: color010103,
                     loop: false,
                     onFinish: () {
+                      if (!mounted) return;
                       setState(() => _gifFinished = true);
-                      if (mounted) _navigateToNext();
+                      _navigateToNext();
                     },
                   ),
                   Transform.translate(

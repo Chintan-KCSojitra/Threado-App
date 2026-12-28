@@ -10,10 +10,11 @@ class LocaleCubit extends Cubit<Locale> {
   }
 
   static Locale _readInitial() {
-    final raw = SharedPreferenceUtil.getString(kPrefAppLocaleCode);
+    final raw = SharedPreferenceUtil.getString(kPrefAppLocaleCode).trim();
     if (raw.isEmpty) return const Locale('en');
     final normalized = raw.replaceAll('-', '_');
     final parts = normalized.split('_');
+    if (parts.first.isEmpty) return const Locale('en');
     if (parts.length >= 2 && parts[1].isNotEmpty) {
       return Locale(parts[0], parts[1].toUpperCase());
     }
@@ -25,6 +26,7 @@ class LocaleCubit extends Cubit<Locale> {
         ? '${locale.languageCode}_${locale.countryCode}'
         : locale.languageCode;
     await SharedPreferenceUtil.putValue<String>(kPrefAppLocaleCode, tag);
+    if (isClosed) return;
     AppConfig.defaultLanguage = locale.languageCode;
     emit(locale);
   }
@@ -33,6 +35,5 @@ class LocaleCubit extends Cubit<Locale> {
     await SharedPreferenceUtil.putValue<bool>(kPrefLanguageOnboardingComplete, true);
   }
 
-  static bool isLanguageOnboardingComplete() =>
-      SharedPreferenceUtil.getBool(kPrefLanguageOnboardingComplete);
+  static bool isLanguageOnboardingComplete() => SharedPreferenceUtil.getBool(kPrefLanguageOnboardingComplete);
 }

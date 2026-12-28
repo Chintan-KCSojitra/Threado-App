@@ -1,10 +1,11 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:thredo/api/dio_helper.dart';
+import 'package:thredo/base/session_bound_cubit.dart';
 import 'package:thredo/app_config.dart';
 import 'package:thredo/model/category_list_response.dart';
 import 'package:thredo/view/category/cubit/category_state.dart';
 
-class CategoryCubit extends Cubit<CategoryState> {
+class CategoryCubit extends Cubit<CategoryState> with SessionBoundCubit<CategoryState> {
   CategoryCubit() : super(CategoryInitialState());
 
   static const int _pageSize = 10;
@@ -14,6 +15,7 @@ class CategoryCubit extends Cubit<CategoryState> {
   CategoryStateData get _dataState => state is CategoryStateData ? (state as CategoryStateData) : CategoryStateData();
 
   Future<void> loadInitialCategories() async {
+    if (!isSessionActive) return;
     if (_isRequestInProgress) return;
     // Skip if already loaded — prevents reload on tab switch
     if (_dataState.categories.isNotEmpty) return;
@@ -22,6 +24,7 @@ class CategoryCubit extends Cubit<CategoryState> {
 
   /// Force reload — used by pull-to-refresh
   Future<void> refresh() async {
+    if (!isSessionActive) return;
     if (_isRequestInProgress) return;
     await _load();
   }
@@ -41,6 +44,7 @@ class CategoryCubit extends Cubit<CategoryState> {
   }
 
   Future<void> loadMoreCategories() async {
+    if (!isSessionActive) return;
     if (_isRequestInProgress) return;
     final currentState = _dataState;
     if (!currentState.hasMore || currentState.isInitialLoading || currentState.isLoadingMore) return;
@@ -64,7 +68,7 @@ class CategoryCubit extends Cubit<CategoryState> {
         final mergedCategories = [...existingCategories, ...incomingCategories];
         final hasNext = response.pagination?.hasNext ?? (incomingCategories.length == _pageSize);
 
-        if (isClosed) return;
+        if (!isSessionActive) return;
         _page++;
         emit(
           _dataState.copyWith(
@@ -76,7 +80,7 @@ class CategoryCubit extends Cubit<CategoryState> {
           ),
         );
       } else {
-        if (isClosed) return;
+        if (!isSessionActive) return;
         emit(
           _dataState.copyWith(
             isInitialLoading: false,
@@ -86,7 +90,7 @@ class CategoryCubit extends Cubit<CategoryState> {
         );
       }
     } catch (_) {
-      if (isClosed) return;
+      if (!isSessionActive) return;
       emit(
         _dataState.copyWith(
           isInitialLoading: false,

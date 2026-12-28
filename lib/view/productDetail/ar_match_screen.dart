@@ -8,7 +8,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:thredo/model/company_list_response.dart';
 import 'package:thredo/res/color.dart';
-import 'package:thredo/res/image.dart';
+import 'package:thredo/utils/web_uri.dart';
 import 'package:thredo/res/style.dart';
 import 'package:thredo/view/productDetail/widgets/product_detail_image_loader.dart';
 import 'package:thredo/widget/app_cached_image.dart';
@@ -28,13 +28,15 @@ class ARMatchScreen extends StatefulWidget {
   State<ARMatchScreen> createState() => _ARMatchScreenState();
 }
 
-class _ARMatchScreenState extends State<ARMatchScreen> with SingleTickerProviderStateMixin {
+class _ARMatchScreenState extends State<ARMatchScreen> with WidgetsBindingObserver {
   // ── Camera & Media ────────────────────────────────────────────────────────
   CameraController? _controller;
   List<CameraDescription> _cameras = [];
   bool _isCameraInitialized = false;
   bool _permissionDenied = false;
   bool _isTorchOn = false;
+  String? _cameraError;
+  int _cameraEpoch = 0;
 
   double _minZoomLevel = 1.0;
   double _maxZoomLevel = 1.0;
@@ -49,54 +51,137 @@ class _ARMatchScreenState extends State<ARMatchScreen> with SingleTickerProvider
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     ProductDetailImageLoader.warmCache(widget.productImageUrl);
     _checkPermission();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.inactive || state == AppLifecycleState.paused) {
+      _disposeCamera();
+    } else if (state == AppLifecycleState.resumed) {
+      if (!_permissionDenied && _pickedImagePath == null && _controller == null) {
+        _initCamera();
+      }
+    }
+  }
+
+  Future<void> _disposeCamera() async {
+    _cameraEpoch++;
+    final controller = _controller;
+    _controller = null;
+    if (mounted) {
+      setState(() {
+        _isCameraInitialized = false;
+        _isTorchOn = false;
+      });
+    } else {
+      _isCameraInitialized = false;
+      _isTorchOn = false;
+    }
+    try {
+      await controller?.dispose();
+    } catch (e) {
+      debugPrint('Camera dispose error: ${e.runtimeType}');
+    }
   }
 
   // ── Camera setup ──────────────────────────────────────────────────────────
 
   Future<void> _checkPermission() async {
-    final status = await Permission.camera.request();
-    if (status.isGranted) {
-      await _initCamera();
-    } else {
-      if (mounted) setState(() => _permissionDenied = true);
+    try {
+      final status = await Permission.camera.request();
+      if (!mounted) return;
+      if (status.isGranted) {
+        await _initCamera();
+      } else {
+        setState(() => _permissionDenied = true);
+      }
+    } catch (e) {
+      debugPrint('Permission error: ${e.runtimeType}');
+      if (mounted) setState(() => _cameraError = 'Unable to access camera');
     }
   }
 
   Future<void> _initCamera() async {
+    final epoch = ++_cameraEpoch;
+    if (mounted) {
+      setState(() => _cameraError = null);
+    }
+
+    CameraController? controller;
     try {
       _cameras = await availableCameras();
-      if (_cameras.isEmpty) return;
+      if (!mounted || epoch != _cameraEpoch) return;
+      if (_cameras.isEmpty) {
+        setState(() => _cameraError = 'No camera available on this device');
+        return;
+      }
+
       final back = _cameras.firstWhere(
         (c) => c.lensDirection == CameraLensDirection.back,
         orElse: () => _cameras.first,
       );
-      _controller = CameraController(
+      controller = CameraController(
         back,
         ResolutionPreset.high,
         enableAudio: false,
         imageFormatGroup: ImageFormatGroup.jpeg,
       );
-      await _controller!.initialize();
-
-      _minZoomLevel = await _controller!.getMinZoomLevel();
-      _maxZoomLevel = await _controller!.getMaxZoomLevel();
-
-      if (mounted) {
-        setState(() => _isCameraInitialized = true);
+      await controller.initialize();
+      if (!mounted || epoch != _cameraEpoch) {
+        await controller.dispose();
+        return;
       }
+
+      final minZoom = await controller.getMinZoomLevel();
+      if (!mounted || epoch != _cameraEpoch) {
+        await controller.dispose();
+        return;
+      }
+      final maxZoom = await controller.getMaxZoomLevel();
+      if (!mounted || epoch != _cameraEpoch) {
+        await controller.dispose();
+        return;
+      }
+
+      await _controller?.dispose();
+      _controller = controller;
+      _minZoomLevel = minZoom;
+      _maxZoomLevel = maxZoom;
+      _currentZoomLevel = 1.0.clamp(minZoom, maxZoom);
+      setState(() {
+        _isCameraInitialized = true;
+        _cameraError = null;
+      });
     } catch (e) {
-      debugPrint('Camera init error: $e');
+      debugPrint('Camera init error: ${e.runtimeType}');
+      try {
+        await controller?.dispose();
+      } catch (_) {}
+      if (mounted && epoch == _cameraEpoch) {
+        setState(() {
+          _isCameraInitialized = false;
+          _cameraError = 'Failed to initialize camera';
+        });
+      }
     }
   }
 
   Future<void> _toggleTorch() async {
-    if (_controller == null || !_isCameraInitialized || _pickedImagePath != null) return;
-    HapticFeedback.lightImpact();
-    final next = !_isTorchOn;
-    await _controller!.setFlashMode(next ? FlashMode.torch : FlashMode.off);
-    if (mounted) setState(() => _isTorchOn = next);
+    final controller = _controller;
+    if (controller == null || !_isCameraInitialized || !controller.value.isInitialized || _pickedImagePath != null) {
+      return;
+    }
+    try {
+      HapticFeedback.lightImpact();
+      final next = !_isTorchOn;
+      await controller.setFlashMode(next ? FlashMode.torch : FlashMode.off);
+      if (mounted) setState(() => _isTorchOn = next);
+    } catch (e) {
+      debugPrint('Torch toggle error: ${e.runtimeType}');
+    }
   }
 
   void _handleScaleStart(ScaleStartDetails details) {
@@ -104,12 +189,17 @@ class _ARMatchScreenState extends State<ARMatchScreen> with SingleTickerProvider
   }
 
   void _handleScaleUpdate(ScaleUpdateDetails details) {
-    if (_controller == null || !_isCameraInitialized || _pickedImagePath != null) return;
+    final controller = _controller;
+    if (controller == null || !_isCameraInitialized || !controller.value.isInitialized || _pickedImagePath != null) {
+      return;
+    }
 
     final newZoomLevel = (_baseZoomLevel * details.scale).clamp(_minZoomLevel, _maxZoomLevel);
     if (newZoomLevel != _currentZoomLevel) {
       _currentZoomLevel = newZoomLevel;
-      _controller!.setZoomLevel(_currentZoomLevel);
+      controller.setZoomLevel(_currentZoomLevel).catchError((Object e) {
+        debugPrint('Zoom error: ${e.runtimeType}');
+      });
       setState(() {});
     }
   }
@@ -117,29 +207,39 @@ class _ARMatchScreenState extends State<ARMatchScreen> with SingleTickerProvider
   // ── Media Actions ─────────────────────────────────────────────────────────
 
   Future<void> _takePhoto() async {
-    if (_controller == null || !_isCameraInitialized || _pickedImagePath != null) return;
+    final controller = _controller;
+    if (controller == null || !_isCameraInitialized || !controller.value.isInitialized || _pickedImagePath != null) {
+      return;
+    }
     try {
       HapticFeedback.mediumImpact();
-      final photo = await _controller!.takePicture();
+      final photo = await controller.takePicture();
       if (mounted) {
         setState(() => _pickedImagePath = photo.path);
       }
     } catch (e) {
-      debugPrint('Error taking photo: $e');
+      debugPrint('Error taking photo: ${e.runtimeType}');
     }
   }
 
   Future<void> _pickFromGallery() async {
-    HapticFeedback.lightImpact();
-    final photo = await _picker.pickImage(source: ImageSource.gallery);
-    if (photo != null && mounted) {
-      setState(() => _pickedImagePath = photo.path);
+    try {
+      HapticFeedback.lightImpact();
+      final photo = await _picker.pickImage(source: ImageSource.gallery);
+      if (photo != null && mounted) {
+        setState(() => _pickedImagePath = photo.path);
+      }
+    } catch (e) {
+      debugPrint('Gallery pick error: ${e.runtimeType}');
     }
   }
 
   @override
   void dispose() {
+    _cameraEpoch++;
+    WidgetsBinding.instance.removeObserver(this);
     _controller?.dispose();
+    _controller = null;
     super.dispose();
   }
 
@@ -201,75 +301,94 @@ class _ARMatchScreenState extends State<ARMatchScreen> with SingleTickerProvider
     final imageUrl = card.imageUrl ?? '';
     final cardName = (card.name?.toString() ?? '').trim();
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final availableWidth = constraints.maxWidth;
-
-        return Padding(
-          padding: EdgeInsets.symmetric(vertical: 8.h),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              TextWidget(
-                text: cardName.isEmpty ? 'Shade Card' : cardName,
-                maxLines: 2,
-                textOverflow: TextOverflow.ellipsis,
-                textStyle: BaseTextStyle.text600.copyWith(fontSize: 12.sp, color: colorWhite, height: 1.35),
-              ),
-              heightBox(8.h),
-              Expanded(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(color: colorWhite, borderRadius: BorderRadius.circular(10.r)),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(9.r),
-                    child: InteractiveViewer(
+    return Padding(
+      padding: EdgeInsets.symmetric(vertical: 8.h),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TextWidget(
+            text: cardName.isEmpty ? 'Shade Card' : cardName,
+            maxLines: 2,
+            textOverflow: TextOverflow.ellipsis,
+            textStyle: BaseTextStyle.text600.copyWith(fontSize: 12.sp, color: colorWhite, height: 1.35),
+          ),
+          heightBox(8.h),
+          Expanded(
+            child: DecoratedBox(
+              decoration: BoxDecoration(color: colorWhite, borderRadius: BorderRadius.circular(10.r)),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(9.r),
+                child: LayoutBuilder(
+                  builder: (context, viewerConstraints) {
+                    final viewportWidth = viewerConstraints.maxWidth;
+                    final viewportHeight = viewerConstraints.maxHeight;
+                    return InteractiveViewer(
                       minScale: 1.0,
                       maxScale: 10.0,
                       constrained: false,
                       boundaryMargin: EdgeInsets.zero,
                       child: ConstrainedBox(
-                        constraints: BoxConstraints(minWidth: availableWidth),
-                        child: _buildShadeCardImage(imageUrl: imageUrl, width: availableWidth),
+                        constraints: BoxConstraints(minWidth: viewportWidth, maxWidth: viewportWidth),
+                        child: _buildShadeCardImage(
+                          imageUrl: imageUrl,
+                          width: viewportWidth,
+                          placeholderHeight: viewportHeight,
+                        ),
                       ),
-                    ),
-                  ),
+                    );
+                  },
                 ),
               ),
-            ],
+            ),
           ),
-        );
-      },
+        ],
+      ),
     );
   }
 
-  Widget _buildShadeCardImage({required String imageUrl, required double width}) {
-    if (imageUrl.isEmpty) {
-      return Image.asset(PNGImages.imgThread1, width: width, fit: BoxFit.fitWidth, alignment: Alignment.topCenter);
-    }
+  Widget _buildShadeCardImage({required String imageUrl, required double width, required double placeholderHeight}) {
+    final uri = webUri(imageUrl);
+    if (uri == null) return _unavailableReference(width, placeholderHeight);
 
+    final fallbackWidget = _unavailableReference(width, placeholderHeight);
     return AppCachedImage(
-      imageUrl: imageUrl,
-      // Load original high-resolution image to avoid server-side cropping and compression
+      imageUrl: uri.toString(),
+      // Keep original uncropped image; cap memCacheWidth to stay within GPU GL_MAX_TEXTURE_SIZE while remaining crisp at 10x zoom.
       useResize: false,
       width: width,
       fit: BoxFit.fitWidth,
       alignment: Alignment.topCenter,
-      // Disable memory downscaling to maintain full detail for the 2.8x zoom
-      useMemCache: false,
+      useMemCache: true,
+      memCacheWidth: 1200,
       fadeInDuration: Duration.zero,
       placeholderColor: colorF2F2F2,
-      // Ensure high-quality rendering during scaling
+      placeholder: SizedBox(
+        width: width,
+        height: placeholderHeight,
+        child: const ColoredBox(
+          color: colorF2F2F2,
+          child: Center(child: AppLoader.small(accentColor: colorCEAB8D)),
+        ),
+      ),
       imageBuilder: (context, imageProvider) => Image(
         image: imageProvider,
-        fit: BoxFit.fitWidth,
-        alignment: Alignment.topCenter,
-        filterQuality: FilterQuality.high,
-      ),
-      errorWidget: Image.asset(
-        PNGImages.imgThread1,
         width: width,
         fit: BoxFit.fitWidth,
         alignment: Alignment.topCenter,
+        filterQuality: FilterQuality.high,
+        errorBuilder: (context, error, stackTrace) => fallbackWidget,
+      ),
+      errorWidget: fallbackWidget,
+    );
+  }
+
+  Widget _unavailableReference(double width, double height) {
+    return SizedBox(
+      width: width,
+      height: height,
+      child: const ColoredBox(
+        color: colorF2F2F2,
+        child: Center(child: Icon(Icons.image_not_supported_outlined, color: Color(0xFF79747E))),
       ),
     );
   }
@@ -292,12 +411,14 @@ class _ARMatchScreenState extends State<ARMatchScreen> with SingleTickerProvider
     }
 
     if (_permissionDenied) return _buildPermissionDenied();
-    if (!_isCameraInitialized || _controller == null) {
+    if (_cameraError != null) return _buildCameraErrorWidget();
+    final controller = _controller;
+    if (!_isCameraInitialized || controller == null || !controller.value.isInitialized) {
       return Center(
         child: AppLoader.small(accentColor: colorE7E3DA, trackColor: colorE7E3DA.withValues(alpha: 0.3)),
       );
     }
-    final previewSize = _controller!.value.previewSize;
+    final previewSize = controller.value.previewSize;
     return ClipRRect(
       borderRadius: BorderRadius.circular(12.r),
       child: Stack(
@@ -308,7 +429,7 @@ class _ARMatchScreenState extends State<ARMatchScreen> with SingleTickerProvider
             child: SizedBox(
               width: previewSize?.height ?? 9,
               height: previewSize?.width ?? 16,
-              child: CameraPreview(_controller!),
+              child: CameraPreview(controller),
             ),
           ),
           GestureDetector(
@@ -409,7 +530,9 @@ class _ARMatchScreenState extends State<ARMatchScreen> with SingleTickerProvider
     }
 
     if (_permissionDenied) return _buildPermissionDenied();
-    if (!_isCameraInitialized || _controller == null) {
+    if (_cameraError != null) return _buildCameraErrorWidget();
+    final controller = _controller;
+    if (!_isCameraInitialized || controller == null || !controller.value.isInitialized) {
       return const ColoredBox(
         color: Colors.black,
         child: Center(
@@ -417,7 +540,7 @@ class _ARMatchScreenState extends State<ARMatchScreen> with SingleTickerProvider
         ),
       );
     }
-    final previewSize = _controller!.value.previewSize;
+    final previewSize = controller.value.previewSize;
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -426,7 +549,7 @@ class _ARMatchScreenState extends State<ARMatchScreen> with SingleTickerProvider
           child: SizedBox(
             width: previewSize?.height ?? 9,
             height: previewSize?.width ?? 16,
-            child: CameraPreview(_controller!),
+            child: CameraPreview(controller),
           ),
         ),
         GestureDetector(
@@ -480,6 +603,41 @@ class _ARMatchScreenState extends State<ARMatchScreen> with SingleTickerProvider
     );
   }
 
+  Widget _buildCameraErrorWidget() {
+    return ColoredBox(
+      color: Colors.black,
+      child: Center(
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: 24.w),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.videocam_off_outlined, color: Colors.white54, size: 44.sp),
+              SizedBox(height: 12.h),
+              TextWidget(
+                text: _cameraError ?? 'Camera unavailable',
+                textAlign: TextAlign.center,
+                textStyle: BaseTextStyle.text500.copyWith(color: Colors.white70, fontSize: 13.sp),
+              ),
+              SizedBox(height: 16.h),
+              GestureDetector(
+                onTap: _initCamera,
+                child: Container(
+                  padding: EdgeInsets.symmetric(horizontal: 20.w, vertical: 10.h),
+                  decoration: BoxDecoration(color: colorE7E3DA, borderRadius: BorderRadius.circular(12.r)),
+                  child: TextWidget(
+                    text: 'Retry',
+                    textStyle: BaseTextStyle.text600.copyWith(color: color09064A, fontSize: 13.sp),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildVignette(double windowSize) {
     return IgnorePointer(
       child: CustomPaint(
@@ -490,7 +648,7 @@ class _ARMatchScreenState extends State<ARMatchScreen> with SingleTickerProvider
   }
 
   Widget _buildCropWindow(double windowSize) {
-    return Container(
+    return SizedBox(
       width: windowSize,
       height: 100,
       child: ClipRect(child: InteractiveViewer(minScale: 1.0, maxScale: 10.0, child: _buildThreadImage(windowSize))),
@@ -501,28 +659,27 @@ class _ARMatchScreenState extends State<ARMatchScreen> with SingleTickerProvider
   Widget _buildThreadImage(double size) {
     const double zoomFactor = 2.8;
     final double renderSize = size * zoomFactor;
-    Widget img;
-    if (widget.productImageUrl.isEmpty) {
-      img = Image.asset(
-        PNGImages.imgThread1,
-        width: renderSize,
-        height: renderSize,
-        fit: BoxFit.cover,
-        alignment: Alignment.center,
-      );
-    } else {
-      img = SizedBox(
-        width: renderSize,
-        height: renderSize,
-        child: ProductDetailImageLoader(
-          imageUrl: widget.productImageUrl,
-          mode: ProductDetailImageMode.arMatch,
-          fit: BoxFit.cover,
-          alignment: Alignment.center,
-          filterQuality: FilterQuality.high,
-        ),
-      );
-    }
+    final uri = webUri(widget.productImageUrl);
+    final Widget img = uri == null
+        ? SizedBox(
+            width: renderSize,
+            height: renderSize,
+            child: const ColoredBox(
+              color: colorF2F2F2,
+              child: Center(child: Icon(Icons.image_not_supported_outlined, color: Color(0xFF79747E))),
+            ),
+          )
+        : SizedBox(
+            width: renderSize,
+            height: renderSize,
+            child: ProductDetailImageLoader(
+              imageUrl: uri.toString(),
+              mode: ProductDetailImageMode.arMatch,
+              fit: BoxFit.cover,
+              alignment: Alignment.center,
+              filterQuality: FilterQuality.high,
+            ),
+          );
     return ClipRect(
       child: OverflowBox(maxWidth: renderSize, maxHeight: renderSize, alignment: Alignment.center, child: img),
     );
@@ -638,6 +795,7 @@ class _ARMatchScreenState extends State<ARMatchScreen> with SingleTickerProvider
   Widget _buildBottomHint(double bottomPad) {
     return Center(
       child: Container(
+        margin: EdgeInsets.symmetric(horizontal: 16.w),
         padding: EdgeInsets.symmetric(horizontal: 18.w, vertical: 9.h),
         decoration: BoxDecoration(
           color: Colors.black.withValues(alpha: 0.5),
@@ -648,11 +806,16 @@ class _ARMatchScreenState extends State<ARMatchScreen> with SingleTickerProvider
           children: [
             Icon(Icons.info_outline_rounded, color: colorE7E3DA, size: 13.sp),
             SizedBox(width: 6.w),
-            TextWidget(
-              text: _pickedImagePath != null
-                  ? 'Comparing with selected photo'
-                  : 'Point camera at fabric to match thread colour',
-              textStyle: BaseTextStyle.text400.copyWith(color: Colors.white70, fontSize: 11.sp),
+            Flexible(
+              child: TextWidget(
+                text: _pickedImagePath != null
+                    ? 'Comparing with selected photo'
+                    : 'Point camera at fabric to match thread colour',
+                maxLines: 2,
+                textAlign: TextAlign.center,
+                textOverflow: TextOverflow.ellipsis,
+                textStyle: BaseTextStyle.text400.copyWith(color: Colors.white70, fontSize: 11.sp),
+              ),
             ),
           ],
         ),

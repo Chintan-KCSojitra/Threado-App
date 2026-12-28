@@ -3,36 +3,49 @@ import 'dart:io';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:thredo/api/dio_helper.dart';
 import 'package:thredo/app_config.dart';
+import 'package:thredo/base/session_bound_cubit.dart';
 import 'package:thredo/model/company_list_response.dart';
 import 'package:thredo/model/product_list_response.dart' hide Colors;
 import 'package:thredo/utils/helper.dart';
 import 'package:thredo/view/productDetail/cubit/product_detail_state.dart';
+import 'package:thredo/view/wishlist/cubit/wish_list_cubit.dart';
 
-class ProductDetailCubit extends Cubit<ProductDetailState> {
+class ProductDetailCubit extends Cubit<ProductDetailState> with SessionBoundCubit<ProductDetailState> {
   ProductDetailCubit(ProductListData product) : super(ProductDetailStateData(product: product)) {
     _initialize(product);
   }
 
   ProductDetailStateData get dataState => state as ProductDetailStateData;
 
+  void _safeEmit(ProductDetailState newState) {
+    if (isSessionActive) emit(newState);
+  }
+
   void _initialize(ProductListData product) {
-    emit(dataState.copyWith(mediaList: _buildMediaList(product)));
+    _safeEmit(dataState.copyWith(mediaList: _buildMediaList(product)));
   }
 
   List<ProductMediaItem> _buildMediaList(ProductListData product) {
-    final items = <ProductMediaItem>[];
-    for (final media in product.media ?? <Media>[]) {
+    final imageItems = <ProductMediaItem>[];
+    final videoItems = <ProductMediaItem>[];
+
+    final mediaListSource = product.sortedMedia.isNotEmpty ? product.sortedMedia : (product.media ?? <Media>[]);
+
+    for (final media in mediaListSource) {
       final url = (media.url ?? '').trim();
       if (url.isEmpty) continue;
-      items.add(
-        ProductMediaItem(
-          url: url,
-          thumbnailUrl: media.thumbnailUrlString,
-          type: _isVideoMedia(media) ? ProductMediaType.video : ProductMediaType.image,
-        ),
+      final item = ProductMediaItem(
+        url: url,
+        thumbnailUrl: media.thumbnailUrlString,
+        type: _isVideoMedia(media) ? ProductMediaType.video : ProductMediaType.image,
       );
+      if (item.type == ProductMediaType.image) {
+        imageItems.add(item);
+      } else {
+        videoItems.add(item);
+      }
     }
-    return items;
+    return [...imageItems, ...videoItems];
   }
 
   bool _isVideoMedia(Media media) {
@@ -46,50 +59,21 @@ class ProductDetailCubit extends Cubit<ProductDetailState> {
   }
 
   void onPageChanged(int index) {
-    emit(dataState.copyWith(currentPage: index, currentIndex: index, videoHasError: false, videoLoading: false));
+    _safeEmit(dataState.copyWith(currentPage: index, currentIndex: index, videoHasError: false, videoLoading: false));
   }
 
   void setVideoLoading(bool value) {
-    emit(dataState.copyWith(videoLoading: value));
+    _safeEmit(dataState.copyWith(videoLoading: value));
   }
 
   void setVideoError(bool value) {
-    emit(dataState.copyWith(videoHasError: value));
+    _safeEmit(dataState.copyWith(videoHasError: value));
   }
 
-  Future<void> addToWishlistApi(String productId) async {
-    final requestParam = {'product_id': productId};
-    final response = await DioHelper.postData(url: ApiConfig.addToWishListEP, data: requestParam, isHeader: true);
-    if (response.statusCode == 200 || response.statusCode == 201) {
-      return;
-    }
-    final message = response.data is Map<String, dynamic>
-        ? (response.data['message']?.toString() ?? 'Unable to update wishlist')
-        : 'Unable to update wishlist';
-    throw Exception(message);
-  }
-
-  Future<void> onWishlistTap() async {
-    if (dataState.isWishlistLoading) return;
-
-    final previous = dataState.isLiked;
-    emit(dataState.copyWith(isLiked: !previous, isWishlistLoading: true));
-
-    try {
-      final productId = dataState.product.id;
-      if (productId == null || productId.trim().isEmpty) {
-        throw Exception('Invalid product id');
-      }
-      await addToWishlistApi(productId);
-    } catch (error) {
-      emit(dataState.copyWith(isLiked: previous));
-      showMessage(message: getErrorMessage(error) ?? error.toString());
-    } finally {
-      emit(dataState.copyWith(isWishlistLoading: false));
-    }
-  }
+  final wishlist = WishListCubit.forSession;
 
   Future<void> screenCaptureEvent(String productId) async {
+    if (!isSessionActive) return;
     final requestParam = {
       'event_type': 'product_screen_shot',
       'product_id': productId,
@@ -103,6 +87,7 @@ class ProductDetailCubit extends Cubit<ProductDetailState> {
   }
 
   Future<void> logProductEvent(String eventType, String productId) async {
+    if (!isSessionActive) return;
     final requestParam = {
       'event_type': eventType,
       'product_id': productId,
@@ -116,17 +101,19 @@ class ProductDetailCubit extends Cubit<ProductDetailState> {
   }
 
   Future<void> whatsappClickEvent(String productId) async {
+    if (!isSessionActive) return;
     await logProductEvent('whatsapp_button_click', productId);
   }
 
   Future<CompanyListData?> fetchCompanyDetails() async {
+    if (!isSessionActive) return null;
     final companyId = dataState.product.companyId;
     if (companyId == null || companyId.trim().isEmpty) {
       showMessage(message: 'Company ID is not available');
       return null;
     }
 
-    emit(dataState.copyWith(isCompanyLoading: true));
+    _safeEmit(dataState.copyWith(isCompanyLoading: true));
     try {
       final result = await DioHelper.getData(
         url: '${ApiConfig.companyDetailEP}/$companyId',
@@ -135,16 +122,17 @@ class ProductDetailCubit extends Cubit<ProductDetailState> {
         forceRefresh: true,
       );
 
-      if (result.statusCode == 200) {
+      if (!isSessionActive) return null;
+      if (result.statusCode == 200 && result.data is Map && result.data['data'] is Map) {
         return CompanyListData.fromJson(result.data['data']);
       } else {
         throw Exception('Failed to fetch company details');
       }
     } catch (e) {
-      showMessage(message: getErrorMessage(e) ?? 'Failed to fetch company details');
+      if (isSessionActive) showMessage(message: getErrorMessage(e) ?? 'Failed to fetch company details');
       return null;
     } finally {
-      emit(dataState.copyWith(isCompanyLoading: false));
+      _safeEmit(dataState.copyWith(isCompanyLoading: false));
     }
   }
 }

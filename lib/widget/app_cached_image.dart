@@ -2,6 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:shimmer/shimmer.dart';
+import 'package:thredo/app_config.dart';
 import 'package:thredo/res/color.dart';
 import 'package:thredo/utils/app_cache_manager.dart';
 import 'package:thredo/utils/media_resize_url.dart';
@@ -17,6 +18,7 @@ class AppCachedImage extends StatelessWidget {
     required this.imageUrl,
     this.variant = AppImageVariant.large,
     this.useResize = false,
+    this.publicHeader = false,
     this.width,
     this.height,
     this.fit = BoxFit.cover,
@@ -45,6 +47,9 @@ class AppCachedImage extends StatelessWidget {
 
   /// When false, [imageUrl] is loaded at original full resolution.
   final bool useResize;
+
+  /// Restricted to artwork fetched by the unauthenticated header endpoint.
+  final bool publicHeader;
 
   /// Optional fixed width / height.
   final double? width;
@@ -101,7 +106,29 @@ class AppCachedImage extends StatelessWidget {
 
   // ── Build ──────────────────────────────────────────────────────────────────
 
-  String get _loadUrl => useResize ? MediaResizeUrl.resolve(imageUrl, variant) : imageUrl;
+  String get _loadUrl {
+    final raw = useResize ? MediaResizeUrl.resolve(imageUrl, variant) : imageUrl;
+    return normalizeImageUrl(raw);
+  }
+
+  static String normalizeImageUrl(String? rawUrl) {
+    var url = rawUrl?.trim() ?? '';
+    if (url.isEmpty) return '';
+
+    if (!url.startsWith('http://') && !url.startsWith('https://')) {
+      if (url.startsWith('/')) {
+        url = '${ApiConfig.domain}$url';
+      } else {
+        url = '${ApiConfig.domain}/$url';
+      }
+    }
+
+    if (url.startsWith('http://')) {
+      url = url.replaceFirst('http://', 'https://');
+    }
+
+    return url;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -115,16 +142,19 @@ class AppCachedImage extends StatelessWidget {
 
     if (useMemCache) {
       if (finalMemCacheWidth == null && finalMemCacheHeight == null) {
-        if (width != null && width != double.infinity) {
-          finalMemCacheWidth = (width! * 3).toInt();
+        final dpr = MediaQuery.devicePixelRatioOf(context);
+        if (width != null && width!.isFinite) {
+          finalMemCacheWidth = (width! * dpr).round().clamp(64, 1440);
         }
-        if (height != null && height != double.infinity) {
-          finalMemCacheHeight = (height! * 3).toInt();
+        // Only set memCacheHeight when width is absent or BoxFit.fill is used so non-square images never distort.
+        if (height != null && height!.isFinite && (finalMemCacheWidth == null || fit == BoxFit.fill)) {
+          finalMemCacheHeight = (height! * dpr).round().clamp(64, 1440);
         }
 
-        if (finalMemCacheWidth == null && finalMemCacheHeight == null && useResize) {
-          finalMemCacheWidth = variant.width;
-          finalMemCacheHeight = variant.height;
+        if (finalMemCacheWidth == null && finalMemCacheHeight == null) {
+          finalMemCacheWidth = useResize
+              ? variant.width
+              : (MediaQuery.sizeOf(context).width * dpr).round().clamp(300, 1080);
         }
       }
     } else {
@@ -132,7 +162,12 @@ class AppCachedImage extends StatelessWidget {
       finalMemCacheHeight = null;
     }
 
+    final session = publicHeader ? null : AppCacheManager.instance;
+    if (session != null && !session.isActive) return _buildError();
+    final key = session?.keyFor(loadUrl) ?? 'header:$loadUrl';
     Widget image = CachedNetworkImage(
+      key: ValueKey(key),
+      cacheKey: key,
       imageUrl: loadUrl,
       width: width,
       height: height,
@@ -147,7 +182,7 @@ class AppCachedImage extends StatelessWidget {
       progressIndicatorBuilder: progressIndicatorBuilder,
       placeholder: progressIndicatorBuilder != null ? null : (_, _) => _buildPlaceholder(),
       errorWidget: (_, _, _) => _buildError(),
-      cacheManager: AppCacheManager.instance,
+      cacheManager: session ?? AppCacheManager.publicImages,
     );
 
     // ── Clipping ──

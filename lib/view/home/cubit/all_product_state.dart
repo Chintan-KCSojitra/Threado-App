@@ -2,8 +2,8 @@ import 'package:flutter/foundation.dart';
 import 'package:thredo/model/color_list_response.dart';
 import 'package:thredo/model/company_list_response.dart';
 import 'package:thredo/model/materials_list_response.dart';
+import 'package:thredo/model/product_filters.dart';
 import 'package:thredo/model/product_list_response.dart';
-import 'package:thredo/widget/product_filter_bottom_sheet.dart';
 
 abstract class AllProductState {
   const AllProductState();
@@ -15,9 +15,7 @@ class AllProductStateData extends AllProductState {
     this.companies = const [],
     this.colors = const [],
     this.materials = const [],
-    this.selectedCompanyId,
-    this.selectedColorId,
-    this.selectedMaterialId,
+    this.filters = noProductFilters,
     this.isInitialLoading = false,
     this.isLoadingMore = false,
     this.isFiltersLoading = false,
@@ -33,9 +31,7 @@ class AllProductStateData extends AllProductState {
   final List<ColorListData> colors;
   final List<MaterialsData> materials;
 
-  final String? selectedCompanyId;
-  final String? selectedColorId;
-  final String? selectedMaterialId;
+  final ProductFilters filters;
 
   final bool isInitialLoading;
   final bool isLoadingMore;
@@ -48,26 +44,14 @@ class AllProductStateData extends AllProductState {
 
   bool get isSearching => searchQuery.trim().isNotEmpty;
 
-  bool get hasActiveFilters =>
-      (selectedCompanyId != null && selectedCompanyId!.isNotEmpty) ||
-      (selectedColorId != null && selectedColorId!.isNotEmpty) ||
-      (selectedMaterialId != null && selectedMaterialId!.isNotEmpty);
-
-  int get activeFilterCount {
-    var count = 0;
-    if (selectedCompanyId != null && selectedCompanyId!.isNotEmpty) count++;
-    if (selectedColorId != null && selectedColorId!.isNotEmpty) count++;
-    if (selectedMaterialId != null && selectedMaterialId!.isNotEmpty) count++;
-    return count;
-  }
+  bool get hasActiveFilters => filters != noProductFilters;
+  int get activeFilterCount => filters.count;
 
   ProductFilterSheetState get filterSheetState => ProductFilterSheetState(
     companies: companies,
     colors: colors,
     materials: materials,
-    selectedCompanyId: selectedCompanyId,
-    selectedColorId: selectedColorId,
-    selectedMaterialId: selectedMaterialId,
+    filters: filters,
     isFiltersLoading: isFiltersLoading,
     filtersLoaded: filtersLoaded,
     filtersLoadError: filtersLoadError,
@@ -78,9 +62,7 @@ class AllProductStateData extends AllProductState {
     List<CompanyListData>? companies,
     List<ColorListData>? colors,
     List<MaterialsData>? materials,
-    String? selectedCompanyId,
-    String? selectedColorId,
-    String? selectedMaterialId,
+    ProductFilters? filters,
     bool? isInitialLoading,
     bool? isLoadingMore,
     bool? isFiltersLoading,
@@ -91,16 +73,13 @@ class AllProductStateData extends AllProductState {
     String? errorMessage,
     String? searchQuery,
     bool clearErrorMessage = false,
-    bool clearFilterSelections = false,
   }) {
     return AllProductStateData(
       products: products ?? this.products,
       companies: companies ?? this.companies,
       colors: colors ?? this.colors,
       materials: materials ?? this.materials,
-      selectedCompanyId: clearFilterSelections ? null : (selectedCompanyId ?? this.selectedCompanyId),
-      selectedColorId: clearFilterSelections ? null : (selectedColorId ?? this.selectedColorId),
-      selectedMaterialId: clearFilterSelections ? null : (selectedMaterialId ?? this.selectedMaterialId),
+      filters: filters ?? this.filters,
       isInitialLoading: isInitialLoading ?? this.isInitialLoading,
       isLoadingMore: isLoadingMore ?? this.isLoadingMore,
       isFiltersLoading: isFiltersLoading ?? this.isFiltersLoading,
@@ -120,9 +99,7 @@ class AllProductStateData extends AllProductState {
         listEquals(other.companies, companies) &&
         listEquals(other.colors, colors) &&
         listEquals(other.materials, materials) &&
-        other.selectedCompanyId == selectedCompanyId &&
-        other.selectedColorId == selectedColorId &&
-        other.selectedMaterialId == selectedMaterialId &&
+        other.filters == filters &&
         other.isInitialLoading == isInitialLoading &&
         other.isLoadingMore == isLoadingMore &&
         other.isFiltersLoading == isFiltersLoading &&
@@ -139,9 +116,7 @@ class AllProductStateData extends AllProductState {
     Object.hashAll(companies),
     Object.hashAll(colors),
     Object.hashAll(materials),
-    selectedCompanyId,
-    selectedColorId,
-    selectedMaterialId,
+    filters,
     isInitialLoading,
     isLoadingMore,
     isFiltersLoading,

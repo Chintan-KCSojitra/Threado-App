@@ -1,140 +1,235 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:thredo/model/login_response.dart';
 
 import '../res/strings.dart';
 
 class SharedPreferenceUtil {
-  static SharedPreferenceUtil? _singleton;
-  static SharedPreferences? _prefs;
-  static const _secureStorage = FlutterSecureStorage();
-  static String? _secureUserDataCache;
-  static String? _secureDeviceTokenCache;
-
-  static Future<SharedPreferenceUtil?> getInstance() async {
-    if (_singleton == null) {
-      var singleton = SharedPreferenceUtil._();
-      await singleton._init();
-      _singleton = singleton;
-    }
-    return _singleton;
-  }
-
   SharedPreferenceUtil._();
 
-  Future _init() async {
-    _prefs = await SharedPreferences.getInstance();
-    
-    // Load from secure storage
-    _secureUserDataCache = await _secureStorage.read(key: kPrefUserData);
-    _secureDeviceTokenCache = await _secureStorage.read(key: kPrefDeviceToken);
-    
-    // Silent migration from SharedPreferences to secure storage
-    if (_secureUserDataCache == null || _secureUserDataCache!.isEmpty) {
-      final legacyData = _prefs?.getString(kPrefUserData);
-      if (legacyData != null && legacyData.isNotEmpty) {
-        await _secureStorage.write(key: kPrefUserData, value: legacyData);
-        _secureUserDataCache = legacyData;
-        await _prefs?.remove(kPrefUserData);
+  static const _limit = Duration(seconds: 4);
+  static const _recordKey = 'threado.session.v2';
+  static const _bindingKey = 'threado.session.binding';
+  static const _secure = FlutterSecureStorage(
+    iOptions: IOSOptions(accessibility: KeychainAccessibility.unlocked_this_device),
+  );
+  static const _legacy = FlutterSecureStorage();
+  static final _instance = SharedPreferenceUtil._();
+  static SharedPreferences? _prefs;
+  static LoginData? _user;
+  static String? _binding;
+  static bool _ready = false;
+  static Future<SharedPreferenceUtil>? _initializing;
+  static Future<void> _storageTail = Future<void>.value();
+  static final _generation = ValueNotifier<int>(0);
+
+  static int get generation => _generation.value;
+  static ValueListenable<int> get sessionChanges => _generation;
+  static bool get isAuthenticated => _user != null;
+  static String? get sessionBinding => _binding;
+  static bool isInitialized() => _ready;
+
+  // Snapshot the identity before notifying HTTP and media consumers. A session
+  // is invalid immediately, even if revoking the persistent record takes time.
+  static void _publish(LoginData? user, String? binding) {
+    _user = user;
+    _binding = binding;
+    _generation.value++;
+  }
+
+  static Future<T> _serialized<T>(Future<T> Function() operation) {
+    final next = _storageTail.then((_) => operation());
+    // Failure belongs to this caller. Subsequent cleanup must still run.
+    _storageTail = next.then<void>(
+      (_) {},
+      onError: (Object error) {
+        debugPrint('Session storage operation failed (${error.runtimeType}).');
+      },
+    );
+    return next;
+  }
+
+  static Future<SharedPreferenceUtil> getInstance() {
+    if (_ready) return Future.value(_instance);
+    final start = generation;
+    return _initializing ??= _serialized(() => _initialize(start)).whenComplete(() {
+      _initializing = null;
+    });
+  }
+
+  static Future<SharedPreferences> _preferences() async =>
+      _prefs ??= await SharedPreferences.getInstance().timeout(_limit);
+
+  static Future<SharedPreferenceUtil> _initialize(int start) async {
+    if (_ready || generation != start) return _instance;
+    final retry = _prefs != null;
+    final prefs = await _preferences();
+    // SharedPreferences updates its in-memory map before the platform write
+    // finishes. A failed migration must not turn that map into proof of login.
+    if (retry) await prefs.reload().timeout(_limit);
+    if (generation != start) return _instance;
+    final link = prefs.get(_bindingKey);
+    final raw = await _secure.read(key: _recordKey).timeout(_limit);
+    final record = _decode(raw);
+    LoginData? restored;
+    String? binding;
+    if (link is String && link.isNotEmpty && record?['binding'] == link) {
+      final data = LoginData.fromJson(record?['user']);
+      if (data.hasUsableSession) {
+        restored = data;
+        binding = link;
+      }
+    } else if (link == null && prefs.get(kPrefIsLogin) == true) {
+      // Only an internally consistent secure pair can migrate automatically.
+      // Restored plaintext preferences alone cannot authenticate a device.
+      final values = await Future.wait([
+        _legacy.read(key: kPrefUserData).timeout(_limit),
+        _legacy.read(key: kPrefDeviceToken).timeout(_limit),
+      ]);
+      final data = LoginData.fromJson(_decode(values.first));
+      if (data.hasUsableSession && values.last == data.accessToken) {
+        try {
+          binding = await _writeVerified(prefs, data, () => generation == start);
+          restored = data;
+        } catch (_) {
+          // Keep the legacy pair until a new record has actually committed.
+          await _invalidateRecord(prefs);
+          rethrow;
+        }
       }
     }
 
-    if (_secureDeviceTokenCache == null || _secureDeviceTokenCache!.isEmpty) {
-      final legacyToken = _prefs?.getString(kPrefDeviceToken);
-      if (legacyToken != null && legacyToken.isNotEmpty) {
-        await _secureStorage.write(key: kPrefDeviceToken, value: legacyToken);
-        _secureDeviceTokenCache = legacyToken;
-        await _prefs?.remove(kPrefDeviceToken);
-      }
+    if (restored == null && (link != null || raw != null)) {
+      await _invalidateRecord(prefs);
+    }
+    await _removeLegacy(prefs);
+    if (generation != start) return _instance;
+    _ready = true;
+    if (restored != null) _publish(restored, binding);
+    return _instance;
+  }
+
+  static Map<String, dynamic>? _decode(String? value) {
+    if (value == null || value.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(value);
+      return decoded is Map<String, dynamic> ? decoded : null;
+    } on FormatException {
+      return null;
     }
   }
 
-  static String? encode(Object? value) => value == null ? '' : json.encode(value);
+  static Future<void> _requireWrite(Future<bool> result) async {
+    if (!await result.timeout(_limit)) throw StateError('Preferences write failed');
+  }
 
-  static dynamic decode(String? value) => value == null || value.isEmpty ? null : json.decode(value);
+  static Future<void> _removeLegacy(SharedPreferences prefs) async {
+    await Future.wait([
+      for (final key in [kPrefIsLogin, kPrefUserData, kPrefDeviceToken])
+        if (prefs.containsKey(key)) _requireWrite(prefs.remove(key)),
+      _legacy.delete(key: kPrefUserData).timeout(_limit),
+      _legacy.delete(key: kPrefDeviceToken).timeout(_limit),
+    ]);
+  }
+
+  static Future<void> _invalidateRecord(SharedPreferences prefs) async {
+    await Future.wait([
+      if (prefs.containsKey(_bindingKey)) _requireWrite(prefs.remove(_bindingKey)),
+      _secure.delete(key: _recordKey).timeout(_limit),
+    ]);
+  }
+
+  static Future<String> _writeVerified(SharedPreferences prefs, LoginData user, bool Function() active) async {
+    if (!active()) throw StateError('Sign-in superseded');
+    final random = Random.secure();
+    final binding = base64Url.encode(List<int>.generate(24, (_) => random.nextInt(256)));
+    final encoded = jsonEncode({'binding': binding, 'user': user.toJson()});
+    await _secure.write(key: _recordKey, value: encoded).timeout(_limit);
+    final verified = await _secure.read(key: _recordKey).timeout(_limit);
+    if (verified != encoded || !active()) throw StateError('Unverified session');
+    // The non-secret binding is the commit marker. An interrupted secure write
+    // cannot be restored by an old login flag or an unrelated preferences copy.
+    await _requireWrite(prefs.setString(_bindingKey, binding));
+    if (!active()) throw StateError('Sign-in superseded');
+    return binding;
+  }
+
+  static Future<bool> commitSession(
+    LoginData user, {
+    required int expectedGeneration,
+    required bool Function() active,
+  }) {
+    final snapshot = LoginData.fromJson(user.toJson());
+    bool current() => generation == expectedGeneration && !isAuthenticated && active();
+    return _serialized(() async {
+      if (!current() || !snapshot.hasUsableSession) return false;
+      final prefs = await _preferences();
+      if (!current()) return false;
+      try {
+        await _invalidateRecord(prefs);
+        await _removeLegacy(prefs);
+        final binding = await _writeVerified(prefs, snapshot, current);
+        if (!current()) throw StateError('Sign-in superseded');
+        _ready = true;
+        _publish(snapshot, binding);
+        return true;
+      } catch (_) {
+        await _invalidateRecord(prefs);
+        rethrow;
+      }
+    });
+  }
+
+  static Future<bool> clearData() {
+    _publish(null, null);
+    return _serialized(() async {
+      try {
+        final prefs = await _preferences();
+        await Future.wait([_invalidateRecord(prefs), _removeLegacy(prefs)]);
+        return true;
+      } catch (error) {
+        debugPrint('Session cleanup incomplete (${error.runtimeType}).');
+        return false;
+      }
+    });
+  }
+
+  static LoginData? getUserData() {
+    final user = _user;
+    return user == null ? null : LoginData.fromJson(user.toJson());
+  }
 
   static Future<bool> putValue<T>(String key, T value) async {
-    if (key == kPrefDeviceToken) {
-      final tokenStr = value as String;
-      _secureDeviceTokenCache = tokenStr;
-      await _secureStorage.write(key: kPrefDeviceToken, value: tokenStr);
-      await _prefs?.remove(kPrefDeviceToken);
-      return true;
+    if ({kPrefDeviceToken, kPrefIsLogin, kPrefUserData, _bindingKey, _recordKey}.contains(key)) {
+      throw ArgumentError('Session values must be written together');
     }
-    if (_prefs == null) return false;
-    if (T == String) {
-      return _prefs!.setString(key, value as String);
-    } else if (T == bool) {
-      return _prefs!.setBool(key, value as bool);
-    } else if (T == int) {
-      return _prefs!.setInt(key, value as int);
-    } else if (T == double) {
-      return _prefs!.setDouble(key, value as double);
+    try {
+      final prefs = await _preferences();
+      if (value is String) return await prefs.setString(key, value).timeout(_limit);
+      if (value is bool) return await prefs.setBool(key, value).timeout(_limit);
+      if (value is int) return await prefs.setInt(key, value).timeout(_limit);
+      if (value is double) return await prefs.setDouble(key, value).timeout(_limit);
+    } catch (error) {
+      debugPrint('Preference write failed (${error.runtimeType}).');
     }
     return false;
   }
 
   static String getString(String key, {String defValue = ''}) {
-    if (key == kPrefDeviceToken) {
-      return _secureDeviceTokenCache ?? defValue;
-    }
-    return _prefs?.getString(key) ?? defValue;
+    if (key == kPrefDeviceToken) return _user?.accessToken ?? defValue;
+    if (key == kPrefUserData) return defValue;
+    final value = _prefs?.get(key);
+    return value is String ? value : defValue;
   }
 
-  static bool getBool(String key, {bool defValue = false}) => _prefs?.getBool(key) ?? defValue;
-
-  static int getInt(String key, {int defValue = 0}) => _prefs?.getInt(key) ?? defValue;
-
-  static double getDouble(String key, {double defValue = 0.0}) => _prefs?.getDouble(key) ?? defValue;
-
-  static List<String> getStringList(String key, {List<String> defValue = const []}) => _prefs?.getStringList(key) ?? defValue;
-
-  static dynamic getDynamic(String key, {Object? defValue}) => _prefs?.get(key) ?? defValue;
-
-  static bool? haveKey(String key) => _prefs?.getKeys().contains(key);
-
-  static Set<String>? getKeys() => _prefs?.getKeys();
-
-  static bool isInitialized() => _prefs != null;
-
-  static Future<bool> clearData() async {
-    _secureUserDataCache = null;
-    _secureDeviceTokenCache = null;
-    await _secureStorage.delete(key: kPrefUserData);
-    await _secureStorage.delete(key: kPrefDeviceToken);
-    return (await SharedPreferences.getInstance()).clear();
-  }
-
-  /*-------------------------------------------*/
-  /* static LoginData? getUserData() {
-    final user = getString(kPrefUserData);
-    return LoginData.fromJson(jsonDecode(user));
-  }*/
-
-  static LoginData? getUserData() {
-    final user = _secureUserDataCache;
-    if (user == null || user.isEmpty) {
-      return null;
-    }
-    try {
-      return LoginData.fromJson(jsonDecode(user));
-    } catch (e) {
-      return null;
-    }
-  }
-
-  static Future<bool> saveUserData({LoginData? userData}) async {
-    final jsonStr = jsonEncode(userData?.toJson());
-    _secureUserDataCache = jsonStr;
-    await _secureStorage.write(key: kPrefUserData, value: jsonStr);
-    return true;
-  }
-
-  static Future<bool> removeUserData() async {
-    _secureUserDataCache = null;
-    await _secureStorage.delete(key: kPrefUserData);
-    return true;
+  static bool getBool(String key, {bool defValue = false}) {
+    if (key == kPrefIsLogin) return isAuthenticated;
+    final value = _prefs?.get(key);
+    return value is bool ? value : defValue;
   }
 }

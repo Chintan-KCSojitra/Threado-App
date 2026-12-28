@@ -28,8 +28,6 @@ class ProductDetailStateData extends ProductDetailState {
   final int currentIndex;
   final bool videoLoading;
   final bool videoHasError;
-  final bool isLiked;
-  final bool isWishlistLoading;
   final bool isCompanyLoading;
 
   const ProductDetailStateData({
@@ -39,8 +37,6 @@ class ProductDetailStateData extends ProductDetailState {
     this.currentIndex = 0,
     this.videoLoading = false,
     this.videoHasError = false,
-    this.isLiked = false,
-    this.isWishlistLoading = false,
     this.isCompanyLoading = false,
   }) : super();
 
@@ -95,8 +91,6 @@ class ProductDetailStateData extends ProductDetailState {
     int? currentIndex,
     bool? videoLoading,
     bool? videoHasError,
-    bool? isLiked,
-    bool? isWishlistLoading,
     bool? isCompanyLoading,
   }) {
     return ProductDetailStateData(
@@ -106,8 +100,6 @@ class ProductDetailStateData extends ProductDetailState {
       currentIndex: currentIndex ?? this.currentIndex,
       videoLoading: videoLoading ?? this.videoLoading,
       videoHasError: videoHasError ?? this.videoHasError,
-      isLiked: isLiked ?? this.isLiked,
-      isWishlistLoading: isWishlistLoading ?? this.isWishlistLoading,
       isCompanyLoading: isCompanyLoading ?? this.isCompanyLoading,
     );
   }

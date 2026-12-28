@@ -1,14 +1,16 @@
+import 'package:thredo/utils/web_uri.dart';
+
 class ProductListResponse {
   ProductListResponse({this.success, this.message, this.data, this.pagination});
 
   ProductListResponse.fromJson(dynamic json) {
     if (json is! Map) return;
-    success = json['success'] as bool?;
-    message = json['message'] as String?;
+    success = json['success'] is bool ? json['success'] as bool : null;
+    message = json['message']?.toString();
     if (json['data'] is List) {
       data = [];
       for (final v in (json['data'] as List)) {
-        if (v != null) {
+        if (v is Map) {
           data?.add(ProductListData.fromJson(v));
         }
       }
@@ -45,12 +47,14 @@ class Pagination {
 
   Pagination.fromJson(dynamic json) {
     if (json is! Map) return;
-    page = json['page'] as num?;
-    perPage = json['per_page'] as num?;
-    total = json['total'] as num?;
-    totalPages = json['total_pages'] as num?;
-    hasNext = json['has_next'] as bool?;
-    hasPrev = json['has_prev'] as bool?;
+    page = json['page'] is num ? json['page'] as num : num.tryParse(json['page']?.toString() ?? '');
+    perPage = json['per_page'] is num ? json['per_page'] as num : num.tryParse(json['per_page']?.toString() ?? '');
+    total = json['total'] is num ? json['total'] as num : num.tryParse(json['total']?.toString() ?? '');
+    totalPages = json['total_pages'] is num
+        ? json['total_pages'] as num
+        : num.tryParse(json['total_pages']?.toString() ?? '');
+    hasNext = json['has_next'] is bool ? json['has_next'] as bool : null;
+    hasPrev = json['has_prev'] is bool ? json['has_prev'] as bool : null;
   }
   num? page;
   num? perPage;
@@ -121,25 +125,37 @@ class ProductListData {
     isActive = json['is_active'] is bool ? json['is_active'] : (json['is_active']?.toString().toLowerCase() == 'true');
     companyId = json['company_id']?.toString();
     categoryId = json['category_id']?.toString();
-    category = json['category'] != null ? Category.fromJson(json['category']) : null;
-    company = json['company'] != null ? Company.fromJson(json['company']) : null;
+    category = json['category'] is Map ? Category.fromJson(json['category']) : null;
+    company = json['company'] is Map ? Company.fromJson(json['company']) : null;
     createdAt = json['created_at']?.toString();
-    if (json['media'] != null && json['media'] is List) {
+    if (json['images'] is List) {
+      images = [];
+      for (final v in (json['images'] as List)) {
+        if (v is Map) images?.add(Media.fromJson(v));
+      }
+    }
+    if (json['videos'] is List) {
+      videos = [];
+      for (final v in (json['videos'] as List)) {
+        if (v is Map) videos?.add(Media.fromJson(v));
+      }
+    }
+    if (json['media'] is List) {
       media = [];
       for (final v in (json['media'] as List)) {
-        media?.add(Media.fromJson(v));
+        if (v is Map) media?.add(Media.fromJson(v));
       }
     }
-    if (json['colors'] != null && json['colors'] is List) {
+    if (json['colors'] is List) {
       colors = [];
       for (final v in (json['colors'] as List)) {
-        colors?.add(Colors.fromJson(v));
+        if (v is Map) colors?.add(Colors.fromJson(v));
       }
     }
-    if (json['materials'] != null && json['materials'] is List) {
+    if (json['materials'] is List) {
       materials = [];
       for (final v in (json['materials'] as List)) {
-        materials?.add(Materials.fromJson(v));
+        if (v is Map) materials?.add(Materials.fromJson(v));
       }
     }
     denier = json['denier']?.toString();
@@ -172,6 +188,8 @@ class ProductListData {
   Category? category;
   Company? company;
   String? createdAt;
+  List<Media>? images;
+  List<Media>? videos;
   List<Media>? media;
   List<Colors>? colors;
   List<Materials>? materials;
@@ -186,19 +204,56 @@ class ProductListData {
   String? stockDetails;
   String? manufacturingTime;
 
+  List<Media> get imageList {
+    if (images != null && images!.isNotEmpty) return images!;
+    return media?.where((m) => (m.mediaType ?? '').toLowerCase() == 'image').toList() ?? [];
+  }
+
+  List<Media> get videoList {
+    if (videos != null && videos!.isNotEmpty) return videos!;
+    return media?.where((m) => (m.mediaType ?? '').toLowerCase() == 'video').toList() ?? [];
+  }
+
+  List<Media> get sortedMedia {
+    final imgs = imageList;
+    final vids = videoList;
+    if (imgs.isNotEmpty || vids.isNotEmpty) {
+      return [...imgs, ...vids];
+    }
+    if (media != null && media!.isNotEmpty) {
+      final imgItems = <Media>[];
+      final vidItems = <Media>[];
+      for (final m in media!) {
+        final mType = (m.mediaType ?? '').toLowerCase();
+        final url = (m.url ?? '').toLowerCase();
+        final isVideo =
+            mType.contains('video') ||
+            url.endsWith('.mp4') ||
+            url.endsWith('.mov') ||
+            url.endsWith('.webm') ||
+            url.endsWith('.m3u8');
+        if (isVideo) {
+          vidItems.add(m);
+        } else {
+          imgItems.add(m);
+        }
+      }
+      return [...imgItems, ...vidItems];
+    }
+    return [];
+  }
+
   Media? get primaryMedia {
-    if (media == null || media!.isEmpty) return null;
-    for (final m in media!) {
-      if ((m.mediaType ?? '').toLowerCase() == 'image' && (m.isPrimary ?? false)) {
-        return m;
+    final imgs = imageList;
+    if (imgs.isNotEmpty) {
+      for (final m in imgs) {
+        if (m.isPrimary ?? false) return m;
       }
+      return imgs.first;
     }
-    for (final m in media!) {
-      if ((m.mediaType ?? '').toLowerCase() == 'image') {
-        return m;
-      }
-    }
-    return media!.first;
+    final sorted = sortedMedia;
+    if (sorted.isNotEmpty) return sorted.first;
+    return null;
   }
 
   String get displayThumbnailUrl {
@@ -306,10 +361,11 @@ class Materials {
   Materials({this.id, this.name, this.description, this.isActive});
 
   Materials.fromJson(dynamic json) {
-    id = json['id'];
-    name = json['name'];
-    description = json['description'];
-    isActive = json['is_active'];
+    if (json is! Map) return;
+    id = json['id']?.toString();
+    name = json['name']?.toString();
+    description = json['description']?.toString();
+    isActive = json['is_active'] is bool ? json['is_active'] as bool : null;
   }
   String? id;
   String? name;
@@ -335,10 +391,11 @@ class Colors {
   Colors({this.id, this.name, this.hexCode, this.isActive});
 
   Colors.fromJson(dynamic json) {
-    id = json['id'];
-    name = json['name'];
-    hexCode = json['hex_code'];
-    isActive = json['is_active'];
+    if (json is! Map) return;
+    id = json['id']?.toString();
+    name = json['name']?.toString();
+    hexCode = json['hex_code']?.toString();
+    isActive = json['is_active'] is bool ? json['is_active'] as bool : null;
   }
   String? id;
   String? name;
@@ -364,13 +421,16 @@ class Media {
   Media({this.id, this.mediaType, this.url, this.thumbnailUrl, this.title, this.isPrimary, this.sortOrder});
 
   Media.fromJson(dynamic json) {
-    id = json['id'];
-    mediaType = json['media_type'];
-    url = json['url'];
+    if (json is! Map) return;
+    id = json['id']?.toString();
+    mediaType = json['media_type']?.toString();
+    url = json['url']?.toString();
     thumbnailUrl = json['thumbnail_url'];
     title = json['title'];
-    isPrimary = json['is_primary'];
-    sortOrder = json['sort_order'];
+    isPrimary = json['is_primary'] is bool ? json['is_primary'] as bool : null;
+    sortOrder = json['sort_order'] is num
+        ? json['sort_order'] as num
+        : num.tryParse(json['sort_order']?.toString() ?? '');
   }
   String? id;
   String? mediaType;
@@ -456,27 +516,28 @@ class Company {
   });
 
   Company.fromJson(dynamic json) {
-    id = json['id'];
-    name = json['name'];
-    description = json['description'];
-    logoUrl = json['logo_url'];
-    bannerUrl = json['banner_url'];
-    address = json['address'];
-    city = json['city'];
-    state = json['state'];
-    country = json['country'];
-    pincode = json['pincode'];
-    email = json['email'];
-    phone = json['phone'];
-    website = json['website'];
-    isActive = json['is_active'];
-    instagramUrl = json['instagram_url'];
-    facebookUrl = json['facebook_url'];
-    twitterUrl = json['twitter_url'];
-    youtubeUrl = json['youtube_url'];
-    linkedinUrl = json['linkedin_url'];
-    whatsappNumber = json['whatsapp_number'];
-    createdAt = json['created_at'];
+    if (json is! Map) return;
+    id = json['id']?.toString();
+    name = json['name']?.toString();
+    description = json['description']?.toString();
+    logoUrl = json['logo_url']?.toString();
+    bannerUrl = json['banner_url']?.toString();
+    address = json['address']?.toString();
+    city = json['city']?.toString();
+    state = json['state']?.toString();
+    country = json['country']?.toString();
+    pincode = json['pincode']?.toString();
+    email = json['email']?.toString();
+    phone = json['phone']?.toString();
+    website = supplierLink(json['website']);
+    isActive = json['is_active'] is bool ? json['is_active'] as bool : null;
+    instagramUrl = supplierLink(json['instagram_url']);
+    facebookUrl = supplierLink(json['facebook_url']);
+    twitterUrl = supplierLink(json['twitter_url']);
+    youtubeUrl = supplierLink(json['youtube_url']);
+    linkedinUrl = supplierLink(json['linkedin_url']);
+    whatsappNumber = json['whatsapp_number']?.toString();
+    createdAt = json['created_at']?.toString();
   }
   String? id;
   String? name;
@@ -575,12 +636,13 @@ class Category {
   Category({this.id, this.name, this.description, this.imageUrl, this.isActive, this.createdAt});
 
   Category.fromJson(dynamic json) {
-    id = json['id'];
-    name = json['name'];
-    description = json['description'];
-    imageUrl = json['image_url'];
-    isActive = json['is_active'];
-    createdAt = json['created_at'];
+    if (json is! Map) return;
+    id = json['id']?.toString();
+    name = json['name']?.toString();
+    description = json['description']?.toString();
+    imageUrl = json['image_url']?.toString();
+    isActive = json['is_active'] is bool ? json['is_active'] as bool : null;
+    createdAt = json['created_at']?.toString();
   }
   String? id;
   String? name;

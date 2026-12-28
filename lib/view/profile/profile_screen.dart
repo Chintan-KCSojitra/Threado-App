@@ -6,6 +6,7 @@ import 'package:thredo/base/base_stateful_widget_state.dart';
 import 'package:thredo/res/color.dart';
 import 'package:thredo/res/image.dart';
 import 'package:thredo/l10n/app_localizations.dart';
+import 'package:thredo/localization/feedback_labels.dart';
 import 'package:thredo/res/style.dart';
 import 'package:thredo/utils/navigation_utils.dart';
 import 'package:thredo/utils/shared_preference_util.dart';
@@ -17,7 +18,6 @@ import 'package:thredo/widget/common_appbar.dart';
 import 'package:thredo/widget/common_button.dart';
 import 'package:thredo/widget/common_widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:thredo/view/login/login_screen.dart';
 import 'package:thredo/view/profile/cubit/profile_cubit.dart';
 import 'package:thredo/view/profile/cubit/profile_state.dart';
 import 'package:thredo/widget/app_loader.dart';
@@ -61,15 +61,7 @@ class _ProfileScreenState extends BaseStatefulWidgetState<ProfileScreen> {
     final topPadding = MediaQuery.of(context).padding.top;
     return BlocProvider.value(
       value: _profileCubit,
-      child: BlocConsumer<ProfileCubit, ProfileState>(
-        listener: (context, state) {
-          if (state is LoadedState) {
-            navigate(
-              enterPage: const LoginScreen(),
-              navigationType: NavigationType.pushAndClearStack,
-            );
-          }
-        },
+      child: BlocBuilder<ProfileCubit, ProfileState>(
         builder: (context, state) {
           return Stack(
             children: [
@@ -211,7 +203,7 @@ class _ProfileScreenState extends BaseStatefulWidgetState<ProfileScreen> {
                                 ),
                                 heightBox(14.h),
                                 TextWidget(
-                                  text: '${SharedPreferenceUtil.getUserData()?.phone}',
+                                  text: SharedPreferenceUtil.getUserData()?.phone ?? '',
                                   textStyle: BaseTextStyle.text600.copyWith(
                                     fontSize: 22.sp,
                                     color: color09064A,
@@ -907,7 +899,7 @@ class _ProfileScreenState extends BaseStatefulWidgetState<ProfileScreen> {
 
                   /// Message
                   TextWidget(
-                    text: dlgL10n.deleteAccountMessage,
+                    text: dialogContext.feedbackLabels.deletionUnavailable,
                     textAlign: TextAlign.center,
                     textStyle: BaseTextStyle.text500.copyWith(
                       fontSize: 16.sp,
@@ -917,38 +909,13 @@ class _ProfileScreenState extends BaseStatefulWidgetState<ProfileScreen> {
 
                   heightBox(28.h),
 
-                  /// Buttons
-                  Row(
-                    children: [
-                      /// CANCEL
-                      Expanded(
-                        child: CommonButton(
-                          text: dlgL10n.cancel.toUpperCase(),
-                          backgroundColor: colorF3F3F3,
-                          textColor: color79747E,
-                          onTap: () => Navigator.pop(dialogContext),
-                          fontWeight: FontWeight.w600,
-                          fontSize: 16.sp,
-                        ),
-                      ),
-
-                      widthBox(16.w),
-
-                      /// YES LOGOUT
-                      Expanded(
-                        child: CommonButton(
-                          text: dlgL10n.delete.toUpperCase(),
-                          backgroundColor: const Color(0xFFCF5353),
-                          textColor: colorWhite,
-                          fontWeight: FontWeight.w600,
-                          fontSize: 16.sp,
-                          onTap: () {
-                            Navigator.pop(dialogContext);
-                            _profileCubit.deleteAccount();
-                          },
-                        ),
-                      ),
-                    ],
+                  CommonButton(
+                    text: MaterialLocalizations.of(dialogContext).closeButtonLabel,
+                    backgroundColor: colorF3F3F3,
+                    textColor: color79747E,
+                    onTap: () => Navigator.pop(dialogContext),
+                    fontWeight: FontWeight.w600,
+                    fontSize: 16.sp,
                   ),
                 ],
               ),

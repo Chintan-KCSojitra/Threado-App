@@ -5,7 +5,9 @@ class LoginInitialState extends LoginState {}
 class LoadingState extends LoginState {}
 
 class SuccessState extends LoginState {
-  SuccessState();
+  SuccessState(this.phoneNumber);
+
+  final String phoneNumber;
 }
 
 class ErrorState extends LoginState {

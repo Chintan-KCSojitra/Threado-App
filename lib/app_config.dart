@@ -30,6 +30,7 @@ class ApiConfig {
   //company
   static const String companyListEP = 'user/companies';
   static const String companyDetailEP = 'user/companies';
+  static String companyShadeCardsEP(String companyId) => 'user/companies/$companyId/shade-cards';
 
   /// GET paginated reviews · POST new review
   static String companyReviewsEP(String companyId) => 'user/companies/$companyId/reviews';
